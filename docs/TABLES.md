@@ -75,3 +75,8 @@ Uneindeutige Zuordnungen melden `table-ambiguous`. Explizit gewählte HTML-/RTF-
 Quellen liefern bei Ablehnung Exit 3 ohne Nutzdaten oder Clipboard-Ersetzung;
 im Auto-Modus gilt der dokumentierte Quellenrückfall. Eine vorbereitete
 Undo-Sicherung wird bei Abbruch storniert.
+
+Bei einfachen GFM-Tabellen ohne Kopfzeile bleibt die von pandoc erzeugte leere
+GFM-Kopfzeile auch bei zweispaltigen Tabellen bewusst erhalten, damit die erste
+Datenzeile nicht in einen Tabellenkopf umgedeutet wird. Einen
+Konfigurationsschalter zur Umwandlung gibt es dafür bewusst nicht.
