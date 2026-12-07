@@ -370,6 +370,8 @@ class X11:
             if time.monotonic() >= deadline:
                 raise UndoError("Zeitlimit beim Lesen des Clipboards erreicht.")
             if not chunk.data:
+                if total < announced:
+                    raise UndoError(f"X11-INCR ist unvollständig ({total} von mindestens {announced} Bytes).")
                 return X11Format(chunk.atom, chunk.bits, b"".join(parts))
             total += len(chunk.data)
             self.read_phase = "INCR-Daten, {} Bytes gelesen".format(total)

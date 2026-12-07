@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.23 — 2026-12-07
+
+- Auf macOS bleibt Undo nach einem Schreibfehler verfügbar, wenn die
+  Zwischenablage noch zur eigenen Ersetzung gehört und die Frist nicht
+  abgelaufen ist.
+- Unter X11 wird eine unvollständige INCR-Übertragung als Fehler gemeldet.
+
 ## 1.10.22 — 2026-11-21
 
 - Unter Linux kann die erste Clipboard-Ersetzung direkt nach dem Ende des

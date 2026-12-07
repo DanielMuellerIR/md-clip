@@ -9,7 +9,7 @@
 #
 # Läuft auf macOS UND Linux (X11 und Wayland). Die Konvertierungs-Pipeline
 # (pandoc + Perl) ist auf beiden Plattformen identisch — nur die Ränder
-# unterscheiden sich, und die stecken alle im Abschnitt „Plattform-Weiche":
+# unterscheiden sich. Die Clipboard- und Importadapter stehen in lib/platform.sh:
 #
 #   Aufgabe            macOS                Linux X11    Linux Wayland
 #   ------------------ -------------------- ------------ -------------
@@ -84,7 +84,7 @@ fi
 
 # ---------- Konstanten ----------
 
-VERSION="1.10.22"
+VERSION="1.10.23"
 
 # Pfade berechnen, damit das Skript egal von wo aus aufgerufen werden kann.
 # BASH_SOURCE[0] ist der Pfad zu DIESEM Skript (auch via Symlink).

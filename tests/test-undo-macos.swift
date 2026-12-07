@@ -12,6 +12,8 @@ environment["MD_CLIP_TEST_DIRECTORY"] = root + "/service"
 let service = environment["MD_CLIP_TEST_DIRECTORY"]!
 let replyGate = root + "/reply-gate"
 environment["MD_CLIP_TEST_REPLY_GATE"] = replyGate
+let writeFailure = root + "/write-failure"
+environment["MD_CLIP_TEST_WRITE_FAILURE"] = writeFailure
 struct Result { let status: Int32; let output: String; let error: String }
 func launch(_ arguments: [String], _ input: Data? = nil) -> (Process, Pipe, Pipe) {
     let process = Process()
@@ -209,6 +211,53 @@ do {
 }
 print("PASS: erfolgreiche Ersetzung und ihr Undo bleiben bei fehlgeschlagener Antwort erhalten")
 
+write(original)
+do {
+    let token = prepare(), count = board.changeCount
+    expect(call(["replace", token], Data([255])), 1, "invalid UTF-8 before replacing")
+    unchanged(count, raw)
+    precondition(status(token).pending_valid)
+    try! Data("fail".utf8).write(to: URL(fileURLWithPath: writeFailure))
+    expect(call(["replace", token], Data("Markdown".utf8)), 3, "write failure after clear")
+    precondition(board.changeCount != count && readRaw().isEmpty)
+    let failed = status(token)
+    precondition(failed.undo_available && !failed.pending_valid)
+    expect(call(["undo"]), 0, "undo after failed replace")
+    precondition(readRaw() == raw)
+}
+print("PASS: Schreibfehler nach dem Leeren erhält die Sicherung für Undo")
+
+replace(prepare())
+try! Data("exit".utf8).write(to: URL(fileURLWithPath: writeFailure))
+expect(call(["undo"]), 1, "worker exit after clear during undo")
+precondition(readRaw().isEmpty && status().undo_available)
+expect(call(["undo"]), 0, "retry undo after worker exit")
+precondition(readRaw() == raw && !status().undo_available)
+print("PASS: Worker-Abbruch beim Wiederherstellen lässt Undo erneut zu")
+
+do {
+    let token = prepare()
+    let gate = URL(fileURLWithPath: writeFailure)
+    let ready = URL(fileURLWithPath: writeFailure + ".ready")
+    try! Data("wait".utf8).write(to: gate)
+    let replacing = launch(["replace", token], Data("Markdown".utf8))
+    let deadline = Date().addingTimeInterval(5)
+    while !FileManager.default.fileExists(atPath: ready.path) && Date() < deadline {
+        pause(0.01)
+    }
+    precondition(FileManager.default.fileExists(atPath: ready.path), "Worker did not reach the write gate")
+    write([["public.utf8-plain-text": Data("concurrent copy".utf8)]])
+    let count = board.changeCount, external = readRaw()
+    try! FileManager.default.removeItem(at: gate)
+    try! FileManager.default.removeItem(at: ready)
+    expect(finish(replacing), 3, "write failure with intervening copy")
+    let failed = status(token)
+    precondition(!failed.undo_available && !failed.pending_valid)
+    expect(call(["undo"]), 1, "undo must not overwrite an intervening copy")
+    unchanged(count, external)
+}
+print("PASS: neue Kopie während des Schreibfehlers bleibt erhalten")
+
 write([])
 let emptyToken = prepare()
 replace(emptyToken)
@@ -357,7 +406,11 @@ for _ in 0..<10 {
     write([types])
     let maximumTypes = readRaw()
     let originalCapture = captureInOtherProcess()
-    expect(restoreInOtherProcess(originalCapture), 0, "direct 128 format writer")
+    write([["public.utf8-plain-text": Data("replaced before direct restore".utf8)]])
+    let direct = restoreInOtherProcess(originalCapture)
+    expect(direct, 0, "direct 128 format writer process")
+    let directReply = try! JSONDecoder().decode(WorkerReply.self, from: Data(direct.output.utf8))
+    precondition(directReply.status == 0, "Direct writer did not restore the 128 formats")
     precondition(readRaw() == maximumTypes, "Direct writer lost formats")
     precondition(captureInOtherProcess().items == originalCapture.items, "Direct writer changed independent format bytes")
 
@@ -406,6 +459,26 @@ pause(1.4)
 expect(call(["undo"]), 1, "expired undo")
 unchanged(expiryCount, expiryRaw)
 print("PASS: abgelaufene Sicherung entfernt ohne Clipboard-Schreiben")
+write(original)
+do {
+    let token = prepare()
+    let gate = URL(fileURLWithPath: writeFailure)
+    let ready = URL(fileURLWithPath: writeFailure + ".ready")
+    try! Data("wait".utf8).write(to: gate)
+    let replacing = launch(["replace", token], Data("Markdown".utf8))
+    let deadline = Date().addingTimeInterval(5)
+    while !FileManager.default.fileExists(atPath: ready.path) && Date() < deadline {
+        pause(0.01)
+    }
+    precondition(FileManager.default.fileExists(atPath: ready.path), "Worker did not reach the write gate")
+    pause(1.4)
+    try! FileManager.default.removeItem(at: gate)
+    try! FileManager.default.removeItem(at: ready)
+    expect(finish(replacing), 3, "write outlasted the undo deadline")
+    precondition(!status().undo_available)
+    expect(call(["undo"]), 1, "abgelaufene Sicherung nach langsamem Schreiben")
+}
+print("PASS: Undo-Frist läuft ab dem Leeren, auch bei verzögertem Schreibfehler")
 stop()
 environment["MD_CLIP_TEST_WORKER_SECONDS"] = "1"
 let delayed = Provider(.delayed)

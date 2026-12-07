@@ -22,8 +22,8 @@ nicht in einer Clipboard-Historie oder einer Sicherungsdatei. Private lokale
 Sockets dienen nur der Kommunikation. Die ohnehin temporären Eingabe- und
 Ausgabedateien der Konvertierung sind keine dauerhafte Undo-Ablage.
 
-Undo gilt höchstens zehn Minuten ab erfolgreichem Schreiben und endet schon
-vorher bei einem neuen Clipboard-Eigentümer. Eine neue Kopie mit identischen
+Undo gilt höchstens zehn Minuten ab dem Ersetzen und endet schon vorher bei
+einem neuen Clipboard-Eigentümer. Eine neue Kopie mit identischen
 Bytes zählt ebenfalls als Änderung. Fehlgeschlagene Konvertierungen und
 abgelehnte Vorschauen schreiben nicht; ihre vorbereitete Sicherung wird
 verworfen. Parallel vorbereitete Ersetzungen werden abgelehnt. Auch eine
@@ -36,8 +36,10 @@ Undo gültig. Eine erfolgreiche Socket-Übertragung beweist allerdings nicht, da
 der Client die Antwort danach vollständig verarbeitet hat; dieser Fall bleibt
 an die bestehende Ablaufzeit gebunden.
 
-Beim Undo werden alle gesicherten Daten wieder angeboten und die Undo-Operation
-verbraucht. Eine zweite Ausführung scheitert. Leere Ausgangs-Clipboards können
+Auf macOS bleibt nach einem Schreibfehler beim Ersetzen oder Wiederherstellen
+ein Undo möglich, solange der Helfer die dabei entstandene Clipboard-Generation
+kennt und kein anderer Vorgang sie geändert hat. Ein erfolgreiches Undo
+verbraucht die Sicherung. Leere Ausgangs-Clipboards können
 bei Datei-/stdin-Eingaben wieder leer hergestellt werden. Nach dem Verlust oder
 Neustart des Helfers gibt es keine rekonstruierbare Sicherung.
 

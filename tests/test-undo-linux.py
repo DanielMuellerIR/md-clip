@@ -430,6 +430,30 @@ class NativeRepresentationTests(unittest.TestCase):
         self.assertEqual({10: X11Format(12, 8, b"opaque\x00data")}, snapshot)
         self.assertEqual([1, 10], requested)
 
+    def test_x11_incr_rejects_data_shorter_than_announced(self):
+        target = 10
+        for announced in (None, 0, 3, 5, 6):
+            with self.subTest(announced=announced):
+                clip = X11.__new__(X11)
+                clip.x, clip.display = Mock(), None
+                clip.incr, clip.clipboard, clip.read_window, clip.property_atom = 4, 5, 6, 7
+                clip.selection_events = []
+                clip.x.XConvertSelection.side_effect = lambda *args: clip.selection_events.append(
+                    x11.Selection(target=target, property=clip.property_atom))
+                length = b"" if announced is None else struct.pack("=I", announced)
+                clip.get = Mock(side_effect=[X11Format(clip.incr, 32, length),
+                                             X11Format(target, 8, b"ab"),
+                                             X11Format(target, 8, b"cde"),
+                                             X11Format(target, 8, b"")])
+                clip.pump = Mock()
+                clip.property_ready = Mock(return_value=True)
+                if announced == 6:
+                    with self.assertRaisesRegex(UndoError, "unvollständig"):
+                        clip._convert_property(target, time.monotonic() + 1, 100)
+                else:
+                    self.assertEqual(X11Format(target, 8, b"abcde"),
+                                     clip._convert_property(target, time.monotonic() + 1, 100))
+
     def test_dead_foreign_x11_window_does_not_poison_transfer(self):
         clip = X11.__new__(X11)
         clip.window, clip.read_window, clip.errors = 123, 456, False
