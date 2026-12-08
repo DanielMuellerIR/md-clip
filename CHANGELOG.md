@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.10.24 — 2026-12-08
+
+- Auf macOS startet Clipboard-Undo nach Ende eines Dienstes auch bei
+  überlappenden Starts. Abgelaufene oder durch neues Kopieren entwertete
+  Sicherungen blockieren eine neue Ersetzung nicht.
+- Unter Linux meldet Undo einen fehlgeschlagenen Dienststart sofort.
+- Die Tastaturprüfung der macOS-Vorschau verwendet ein ASCII-fähiges
+  Layout und setzt Modifikatortasten für jedes Fixture ausdrücklich.
+
 ## 1.10.23 — 2026-12-07
 
 - Auf macOS bleibt Undo nach einem Schreibfehler verfügbar, wenn die

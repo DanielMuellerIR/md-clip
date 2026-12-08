@@ -15,6 +15,11 @@ struct ClipboardUndoTestMain {
         precondition(name != NSPasteboard.Name.general)
         let gatePath = environment["MD_CLIP_TEST_REPLY_GATE"]
         let writeFailurePath = environment["MD_CLIP_TEST_WRITE_FAILURE"]
+        if CommandLine.arguments.dropFirst().first == "--serve",
+           let startPath = environment["MD_CLIP_TEST_DAEMON_START"] {
+            try? Data(String(getpid()).utf8).write(to: URL(fileURLWithPath: startPath),
+                                                   options: [.withoutOverwriting])
+        }
         ClipboardUndo.run(
             configuration: UndoConfiguration(
                 serviceDirectory: directory,
@@ -22,6 +27,9 @@ struct ClipboardUndoTestMain {
                 workerSeconds: Double(environment["MD_CLIP_TEST_WORKER_SECONDS"] ?? "") ?? 24,
                 pendingSeconds: Double(environment["MD_CLIP_TEST_PENDING_TTL"] ?? "") ?? 600,
                 undoSeconds: Double(environment["MD_CLIP_TEST_TTL"] ?? "") ?? 600,
+                beforeServiceRead: environment["MD_CLIP_TEST_READ_MARKER"].map { path in
+                    { _ = FileManager.default.createFile(atPath: path, contents: nil) }
+                },
                 beforeServiceReply: gatePath.map { path in
                     {
                         let files = FileManager.default

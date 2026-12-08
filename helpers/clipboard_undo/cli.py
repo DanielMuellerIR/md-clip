@@ -55,8 +55,11 @@ def client(entry: str, command: str, token: str = "") -> str:
                 connection = connect(socket_path)
                 break
             except (FileNotFoundError, ConnectionRefusedError):
+                exit_code = process.poll()
+                if exit_code not in (None, 0):
+                    raise UndoError("Clipboard-Undo-Dienst konnte nicht gestartet werden.", 2)
                 if time.monotonic() >= deadline:
-                    if process.poll() is None:
+                    if exit_code is None:
                         process.terminate()
                     raise UndoError("Clipboard-Undo-Dienst konnte nicht gestartet werden.", 2)
     with connection:

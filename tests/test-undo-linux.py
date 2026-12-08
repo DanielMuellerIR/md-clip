@@ -313,6 +313,21 @@ class ResourceLifetimeTests(unittest.TestCase):
             self.assertEqual(cli.client('helper.py', 'prepare'), 'new-token')
         self.assertEqual(start.call_count, 2)
 
+    def test_prepare_reports_failed_daemon_without_waiting_for_startup_deadline(self):
+        process = Mock()
+        process.poll.return_value = 2
+        with patch.object(cli, 'private_directory', return_value=('/synthetic', -1)), \
+             patch.object(cli.os, 'close'), patch.object(cli.time, 'sleep'), \
+             patch.object(cli.time, 'monotonic', side_effect=[0, 10]) as clock, \
+             patch.object(cli, 'connect', side_effect=ConnectionRefusedError), \
+             patch.object(cli.subprocess, 'Popen', return_value=process) as start:
+            with self.assertRaises(UndoError) as caught:
+                cli.client('helper.py', 'prepare')
+        self.assertEqual(caught.exception.code, 2)
+        self.assertEqual(clock.call_count, 1)
+        start.assert_called_once()
+        process.terminate.assert_not_called()
+
     def test_wayland_initial_selection_failure_closes_socket_and_received_fds(self):
         with tempfile.TemporaryDirectory() as directory, \
              socket.socket(socket.AF_UNIX) as listener, socket.socket(socket.AF_UNIX) as client:

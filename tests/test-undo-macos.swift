@@ -113,11 +113,7 @@ func connectServiceSocket() -> Int32 {
     precondition(withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } } == 0)
     return fd
 }
-func statusAfterUnreadReply(_ request: [String: Any], token: String? = nil) -> UndoStatus {
-    let files = FileManager.default
-    let acknowledged = replyGate + ".ready"
-    precondition(files.createFile(atPath: replyGate, contents: nil))
-    let fd = connectServiceSocket()
+func sendRequest(_ request: [String: Any], to fd: Int32) {
     let payload = try! JSONSerialization.data(withJSONObject: request), size = UInt32(payload.count)
     let bytes = Data([UInt8(size >> 24), UInt8((size >> 16) & 255), UInt8((size >> 8) & 255), UInt8(size & 255)]) + payload
     var offset = 0
@@ -125,6 +121,13 @@ func statusAfterUnreadReply(_ request: [String: Any], token: String? = nil) -> U
         let count = bytes.withUnsafeBytes { Darwin.write(fd, $0.baseAddress!.advanced(by: offset), bytes.count-offset) }
         precondition(count > 0); offset += count
     }
+}
+func statusAfterUnreadReply(_ request: [String: Any], token: String? = nil) -> UndoStatus {
+    let files = FileManager.default
+    let acknowledged = replyGate + ".ready"
+    precondition(files.createFile(atPath: replyGate, contents: nil))
+    let fd = connectServiceSocket()
+    sendRequest(request, to: fd)
     // Erst nach verarbeitetem Request schließen, dann die Antwort freigeben.
     // Auf Darwin kann der Dienst nach einem bloßen SHUT_RD weiter schreiben.
     let deadline = Date().addingTimeInterval(10)
@@ -154,6 +157,30 @@ write(original)
 let raw = readRaw()
 precondition(raw.count == 2)
 for (index, item) in original.enumerated() { for (type, bytes) in item { precondition(raw[index][type] == bytes) } }
+do {
+    precondition(mkdir(service, 0o700) == 0)
+    let lock = open(service + "/service.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+    precondition(lock >= 0 && flock(lock, LOCK_EX) == 0)
+    let started = root + "/first-daemon"
+    environment["MD_CLIP_TEST_DAEMON_START"] = started
+    let preparing = launch(["prepare"])
+    let firstDeadline = Date().addingTimeInterval(2)
+    var firstPID: pid_t?
+    repeat {
+        if let value = try? String(contentsOfFile: started, encoding: .utf8) { firstPID = pid_t(value) }
+        if firstPID == nil { pause(0.01) }
+    } while firstPID == nil && Date() < firstDeadline
+    guard let firstPID else { fatalError("First daemon attempt did not start") }
+    while kill(firstPID, 0) == 0 && Date() < firstDeadline { pause(0.01) }
+    precondition(kill(firstPID, 0) == -1 && errno == ESRCH, "First daemon did not exit while the lock was held")
+    precondition(close(lock) == 0)
+    let prepared = finish(preparing)
+    expect(prepared, 0, "prepare retries after a daemon lock collision")
+    precondition(UUID(uuidString: prepared.output) != nil)
+    expect(call(["cancel", prepared.output]), 0, "discard retried request")
+    environment.removeValue(forKey: "MD_CLIP_TEST_DAEMON_START")
+    print("PASS: prepare startet nach einer Dienstsperrkollision erneut")
+}
 let token = prepare()
 precondition(status(token).pending_valid && !status(token).undo_available)
 let before = board.changeCount
@@ -439,6 +466,42 @@ precondition((socketAttributes[.posixPermissions] as! NSNumber).intValue == 0o60
 precondition((try! Data(contentsOf: URL(fileURLWithPath: service + "/service.lock"))).isEmpty)
 print("PASS: keine Inhaltsdateien; Dienstordner0700 und Socket0600")
 stop()
+do {
+    let marker = root + "/request-accepted"
+    environment["MD_CLIP_TEST_READ_MARKER"] = marker
+    let shutdownDeadline = Date().addingTimeInterval(3)
+    while FileManager.default.fileExists(atPath: service + "/service.sock") && Date() < shutdownDeadline {
+        pause(0.01)
+    }
+    precondition(!FileManager.default.fileExists(atPath: service + "/service.sock"))
+    write(original)
+    let previous = prepare()
+    precondition(status(previous).pending_valid)
+    try! FileManager.default.removeItem(atPath: marker)
+    let fd = connectServiceSocket()
+    var limit = timeval(tv_sec: 5, tv_usec: 0)
+    precondition(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size)) == 0)
+    let deadline = Date().addingTimeInterval(5)
+    while !FileManager.default.fileExists(atPath: marker) && Date() < deadline { pause(0.01) }
+    precondition(FileManager.default.fileExists(atPath: marker), "Undo service has not accepted the next request")
+    write([["public.utf8-plain-text": Data("new clipboard fixture".utf8)]])
+    let generation = board.changeCount, contents = readRaw()
+    sendRequest(["command": "prepare"], to: fd)
+    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    let header = handle.readData(ofLength: 4)
+    precondition(header.count == 4, "Missing response size")
+    let size = header.reduce(0) { ($0 << 8) | Int($1) }
+    precondition(size > 0 && size < 4096, "Invalid response size")
+    let response = try! JSONSerialization.jsonObject(with: handle.readData(ofLength: size)) as! [String: Any]
+    precondition(response["status"] as? Int == 0, "prepare rejected the invalidated snapshot")
+    let fresh = response["token"] as! String
+    precondition(fresh != previous && status(fresh).pending_valid)
+    unchanged(generation, contents)
+    expect(call(["cancel", fresh]), 0, "discard new request")
+    print("PASS: prepare verwirft nach dem Verbindungsaufbau entwerteten Pending-Zustand")
+    stop()
+    environment.removeValue(forKey: "MD_CLIP_TEST_READ_MARKER")
+}
 environment["MD_CLIP_TEST_PENDING_TTL"] = "1"
 write(original)
 let expiringPending = prepare()

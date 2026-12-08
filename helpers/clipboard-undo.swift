@@ -15,6 +15,7 @@ struct UndoConfiguration {
     var workerSeconds: Double = 24
     var pendingSeconds: Double = 600
     var undoSeconds: Double = 600
+    var beforeServiceRead: (() -> Void)? = nil
     var beforeServiceReply: (() -> Void)? = nil
     var writeObjects: ((NSPasteboard, [NSPasteboardItem]) -> Bool)? = nil
 
@@ -137,10 +138,9 @@ struct ClipboardUndo {
             throw fail(2, "Der Undo-Dienstordner ist nicht sicher zugänglich.")
         }
     }
-    private func checkSocket() throws {
-        var info = stat()
-        guard lstat(socketPath, &info) == 0, info.st_uid == getuid(),
-            info.st_mode & S_IFMT == S_IFSOCK, info.st_mode & 0o777 == 0o600
+    private func checkSocket(_ info: stat) throws {
+        guard info.st_uid == getuid(), info.st_mode & S_IFMT == S_IFSOCK,
+            info.st_mode & 0o777 == 0o600
         else {
             throw fail(2, "Der Undo-Dienstsocket ist nicht sicher zugänglich.")
         }
@@ -551,21 +551,28 @@ struct ClipboardUndo {
         else { throw fail(2, "Die Undo-Dienstsperre ist unsicher.") }
         guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { return }
         if lstat(socketPath, &info) == 0 {
-            try checkSocket()
+            try checkSocket(info)
             guard unlink(socketPath) == 0 else {
                 throw fail(2, "Der alte Undo-Dienstsocket konnte nicht entfernt werden.")
             }
         }
         let listener = try makeSocket()
-        defer { close(listener) }
+        var ownsSocket = false
+        defer {
+            close(listener)
+            if ownsSocket { unlink(socketPath) }
+        }
         var address = try socketAddress()
+        // Der Socket hat bereits vor listen() und chmod() private Rechte.
+        let previousMask = umask(0o177)
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 bind(listener, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
+        umask(previousMask)
         guard bound == 0 else { throw fail(2, "Der Undo-Dienst konnte nicht gestartet werden.") }
-        defer { unlink(socketPath) }
+        ownsSocket = true
         guard chmod(socketPath, 0o600) == 0, listen(listener, 8) == 0 else {
             throw fail(2, "Der Undo-Dienst konnte nicht gestartet werden.")
         }
@@ -610,11 +617,12 @@ struct ClipboardUndo {
                 guard getpeereid(fd, &peerUID, &peerGID) == 0, peerUID == getuid() else {
                     throw fail(2, "Der Undo-Client gehört einem anderen Benutzer.")
                 }
+                configuration.beforeServiceRead?()
                 let request: Request = try receive(fd, deadline: deadline, stop: stop)
                 isStatus = request.command == "status"
+                invalidateSnapshots(at: now())
                 switch request.command {
                 case "status":
-                    invalidateSnapshots(at: now())
                     reply = Reply(
                         status: 0, undoAvailable: committed != nil,
                         pendingValid: pending != nil && pending?.token == request.token)
@@ -711,7 +719,7 @@ struct ClipboardUndo {
             if errno == ENOENT { throw fail(1, "Undo ist nicht mehr verfügbar.") }
             throw fail(2, "Der Undo-Dienstsocket ist nicht zugänglich.")
         }
-        try checkSocket()
+        try checkSocket(info)
         var address = try socketAddress()
         let fd = try makeSocket()
         let result = withUnsafePointer(to: &address) {
@@ -731,6 +739,32 @@ struct ClipboardUndo {
         }
         return fd
     }
+
+    private func connectOrStartService(deadline: Double) throws -> Int32 {
+        try checkDirectory(create: true)
+        let startupDeadline = min(deadline, now() + 3)
+        var process: Process?
+        while now() < startupDeadline {
+            do { return try connectService() }
+            catch let failure as Failure where failure.status == 1 { }
+            if let child = process, !child.isRunning {
+                guard child.terminationReason == .exit, child.terminationStatus == 0 else { break }
+                // Ein konkurrierender Prozess kann die Sperre gerade freigeben.
+                process = nil
+            }
+            if process == nil {
+                let child = try childProcess(arguments: ["--serve"])
+                child.standardInput = FileHandle.nullDevice
+                child.standardOutput = FileHandle.nullDevice
+                child.standardError = FileHandle.nullDevice
+                try child.run()
+                process = child
+            }
+            usleep(20_000)
+        }
+        throw fail(2, "Der Undo-Dienst konnte nicht gestartet werden.")
+    }
+
     private func serviceExists() -> Bool {
         var info = stat()
         return lstat(serviceDirectory, &info) == 0
@@ -784,33 +818,12 @@ struct ClipboardUndo {
         var request = Request(command: command, token: arguments.count == 2 ? arguments[1] : nil)
         if command == "replace" { request.bytes = try stdinBytes(deadline: deadline) }
         var fd: Int32
-        do { fd = try connectService() } catch {
-            if command == "status", let failure = error as? Failure, failure.status == 1 {
+        do { fd = try connectService() } catch let failure as Failure where failure.status == 1 {
+            if command == "status" {
                 return Reply(status: 0, undoAvailable: false, pendingValid: false)
             }
-            guard command == "prepare" else { throw error }
-            try checkDirectory(create: true)
-            // Ein vorhandener unsicherer Socket wird niemals durch einen Neustart ersetzt.
-            var info = stat()
-            if lstat(socketPath, &info) == 0 { try checkSocket() }
-            let process = try childProcess(arguments: ["--serve"])
-            process.standardInput = FileHandle.nullDevice
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            try process.run()
-            var connected: Int32?
-            let startupDeadline = min(deadline, now() + 3)
-            while now() < startupDeadline {
-                if let candidate = try? connectService() {
-                    connected = candidate
-                    break
-                }
-                if !process.isRunning { break }
-                usleep(20_000)
-                // Das gesamte Starten bleibt durch die äußere Frist begrenzt.
-            }
-            guard let connected else { throw fail(2, "Der Undo-Dienst konnte nicht gestartet werden.") }
-            fd = connected
+            guard command == "prepare" else { throw failure }
+            fd = try connectOrStartService(deadline: deadline)
         }
         defer { close(fd) }
         try transmit(fd, request, deadline: deadline)
