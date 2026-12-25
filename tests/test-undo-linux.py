@@ -30,6 +30,30 @@ from clipboard_undo.wayland import Wayland
 from clipboard_undo.x11 import X11, X11Format, X11Stamp
 
 
+class UpgradeTests(unittest.TestCase):
+    def test_existing_service_keeps_undo(self):
+        state = State(FakeClipboard())
+        state.command("replace", state.command("prepare", "", b""), b"previous")
+        previous = state.saved
+        def connect(_):
+            connection = MagicMock()
+            def respond(data):
+                command = json.loads(data[daemon.REQUEST_LENGTH.size:])["command"]
+                if command == "prepare-optional":
+                    result = {"code": 2, "error": "Unbekannter Clipboard-Undo-Aufruf."}
+                else:
+                    result = {"code": 0, "result": state.command(command, "", b"")}
+                connection.recv.return_value = json.dumps(result).encode() + b"\n"
+            connection.sendall.side_effect = respond
+            return connection
+        with patch.object(cli, "private_directory", side_effect=lambda **_: (".", os.open(".", os.O_RDONLY))), \
+             patch.object(cli, "connect", connect):
+            token = cli.client(str(HELPER), "prepare-optional")
+        self.assertTrue(state.pending.matches(token))
+        self.assertIsNotNone(previous)
+        self.assertIs(state.saved, previous)
+
+
 class DiagnoseTests(unittest.TestCase):
     def test_no_session_needs_no_clipboard(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(backends, 'dependencies'), \

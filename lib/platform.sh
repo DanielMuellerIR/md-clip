@@ -38,25 +38,23 @@ to_utf8() {
 # Mehrere Typen, weil sich die Programme nicht einig sind: RTF liegt je nach
 # Quelle als text/rtf oder als application/rtf an.
 linux_clip_read() {
-  local mime tmp
-  tmp="$(mktemp)"
+  local mime tmp="$WORK_DIR/clipboard-source"
 
   for mime in "$@"; do
     # `|| continue`: Fehlt der Typ auf dem Clipboard, melden xclip und
     # wl-paste einen Fehler — das ist hier kein Problem, sondern die
     # normale Antwort „hab ich nicht", also nächsten Typ probieren.
     if [ "$CLIP_BACKEND" = "wayland" ]; then
-      wl-paste --no-newline --type "$mime" > "$tmp" 2>/dev/null || continue
+      run_clip_reader wl-paste --no-newline --type "$mime" > "$tmp" 2>/dev/null || continue
     else
-      xclip -selection clipboard -target "$mime" -out > "$tmp" 2>/dev/null || continue
+      run_clip_reader xclip -selection clipboard -target "$mime" -out > "$tmp" 2>/dev/null || continue
     fi
 
     # Eine leere Datei kann entstehen, weil
     # manche xclip-Versionen bei fehlendem Typ trotzdem Exit 0 melden und
     # einfach nichts ausgeben.
     if [ -s "$tmp" ]; then
-      # Das `|| { … }` ist die Aufräum-Garantie: Ohne den Zweig würde ein
-      # Fehler in to_utf8 (z.B. kaputtes UTF-16) die Temp-Datei liegen lassen.
+      # Auch bei Abbruch räumt die CLI das Arbeitsverzeichnis auf.
       to_utf8 "$tmp" || { rm -f "$tmp"; return 1; }
       rm -f "$tmp"
       return 0
@@ -71,7 +69,7 @@ linux_clip_read() {
 # Exit 0 + HTML auf stdout, wenn vorhanden; sonst Exit 1 ohne Ausgabe.
 clip_read_html() {
   if [ "$PLATFORM" = "macos" ]; then
-    "$HTML_HELPER" 2>/dev/null
+    run_clip_reader "$HTML_HELPER" 2>/dev/null
   else
     linux_clip_read text/html
   fi
@@ -85,7 +83,7 @@ clip_read_html() {
 # greift direkt auf den .rtf-Flavor in NSPasteboard zu — zuverlässig.
 clip_read_rtf() {
   if [ "$PLATFORM" = "macos" ]; then
-    "$RTF_HELPER" 2>/dev/null
+    run_clip_reader "$RTF_HELPER" 2>/dev/null
   else
     linux_clip_read text/rtf application/rtf
   fi
@@ -94,13 +92,13 @@ clip_read_rtf() {
 # clip_read_text: Plain-Text vom Clipboard holen.
 clip_read_text() {
   if [ "$PLATFORM" = "macos" ]; then
-    pbpaste
+    run_clip_reader pbpaste
   elif [ "$CLIP_BACKEND" = "wayland" ]; then
     # --no-newline: wl-paste hängt sonst ein Newline an, das im Original
     # nicht stand. pbpaste tut das nicht — so verhalten sich beide gleich.
-    wl-paste --no-newline 2>/dev/null
+    run_clip_reader wl-paste --no-newline 2>/dev/null
   else
-    xclip -selection clipboard -out 2>/dev/null
+    run_clip_reader xclip -selection clipboard -out 2>/dev/null
   fi
 }
 
@@ -314,9 +312,28 @@ undo_mode_path() {
 }
 
 read_undo_mode() {
-  local path value
+  local path value parent failure
   path=$(undo_mode_path) || return 2
-  if [ ! -e "$path" ]; then printf 'always\n'; return; fi
+  if [ ! -e "$path" ]; then
+    # -e allein unterscheidet fehlende Einstellungen nicht von gesperrten
+    # Verzeichnissen, defekten Links oder einer Datei im Elternpfad.
+    # Auch ein zu langer Pfad oder ein E/A-Fehler kann -e scheitern lassen.
+    # Bei einer unbekannten Diagnose vorsichtshalber nicht ersetzen.
+    failure=$(LC_ALL=C stat -- "$path" 2>&1 >/dev/null) && return 2
+    case "$failure" in *": No such file or directory") ;; *) return 2 ;; esac
+    parent=$path
+    while [ ! -e "$parent" ]; do
+      [ ! -L "$parent" ] || return 2
+      case "$parent" in
+        /|.) return 2 ;;
+        */*) parent=${parent%/*}; parent=${parent:-/} ;;
+        *) parent=. ;;
+      esac
+    done
+    [ -d "$parent" ] && [ -x "$parent" ] || return 2
+    printf 'always\n'
+    return
+  fi
   [ -f "$path" ] && value=$(cat "$path") || return 2
   case "$value" in
     always|ask|safe) printf '%s\n' "$value" ;;
@@ -362,12 +379,12 @@ confirm_unsecured() {
   local answer warning
   warning="Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Trotzdem ersetzen?"
   if [ "$PLATFORM" = macos ] && { [ "${MD_CLIP_GUI:-}" = 1 ] || [ "$NATIVE_PREVIEW" -eq 1 ]; }; then
-    answer=$(osascript - "$warning" 2>/dev/null <<'APPLESCRIPT'
+    run_io_command osascript - "$warning" > "$WORK_DIR/answer" 2>/dev/null <<'APPLESCRIPT' || return 4
 on run argv
     return button returned of (display dialog (item 1 of argv) with title "md-clip – Rücknahme nicht möglich" buttons {"Abbrechen", "Einmal ja", "Immer ja"} default button 1 cancel button 1 with icon caution)
 end run
 APPLESCRIPT
-    ) || return 4
+    IFS= read -r answer < "$WORK_DIR/answer" || return 4
   else
     # Kein Wechsel zu /dev/tty bei umgeleiteter CLI, etwa aus einem Skript.
     if [ ! -t 0 ] || [ ! -t 2 ] || ! ( : < /dev/tty ) 2>/dev/null; then

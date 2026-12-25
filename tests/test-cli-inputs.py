@@ -95,6 +95,13 @@ if name == "clipboard-html" or "text/html" in args:
     kind = "html"
 if name == "clipboard-rtf" or "text/rtf" in args or "application/rtf" in args:
     kind = "rtf"
+if kind == "html" and os.environ.get("BLOCK_HTML"):
+    import signal
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    (base / "preview-process").write_text(str(os.getpid()))
+    print("<p>partial</p>", flush=True)
+    time.sleep(10)
+    sys.exit(0)
 source = base / kind
 if not source.exists():
     sys.exit(1)
@@ -633,6 +640,30 @@ class ClipboardCases:
                 ),
             )
             self.assertEqual((self.base / "html").read_bytes(), rich)
+
+    def test_bad_preference_path_stops_before_prepare(self):
+        config = Path(self.env["XDG_CONFIG_HOME"]) if self.platform == "Linux" else self.base / "Library"
+        config.touch()
+        replace = ["--stdin", "--plain", "--replace"]
+        self.run_cli(replace, b"protected", 2)
+        config.unlink()
+        config.symlink_to(self.base / "missing")
+        self.run_cli(replace, b"protected", 2)
+        config.unlink()
+        config.mkdir()
+        config.chmod(0)
+        try:
+            if not os.access(config, os.X_OK):
+                self.run_cli(replace, b"protected", 2)
+        finally:
+            config.chmod(0o700)
+        self.assertEqual(self.undo_calls(), [])
+
+    def test_blocked_html_discards_partial_output(self):
+        self.env.update(BLOCK_HTML="1", UNDO_INCOMPLETE="1")
+        (self.base / "plain").write_bytes(b"complete")
+        self.run_cli(["--replace", "--undo-mode", "always"])
+        self.assertEqual((self.base / "written").read_bytes(), b"complete")
 
     def test_optional_undo_and_settings(self):
         self.env.update(NO_CLIP="0", UNDO_INCOMPLETE="1")
@@ -1221,14 +1252,30 @@ class MacOSClipboardTests(ClipboardCases, CliTestCase):
             ]
         )
 
+    def test_parent_signal_terminates_stuck_reader(self):
+        self.env.update(BLOCK_HTML="1")
+        self.check_interrupt(["--replace"])
+
+    def test_parent_signal_terminates_dialog(self):
+        self.env.update(UNDO_INCOMPLETE="1", MD_CLIP_GUI="1")
+        self.write_executable(self.runtime / "osascript", python_mock(
+            'import os,pathlib,time\n'
+            '(pathlib.Path(os.environ["MOCK_ROOT"]) / "preview-process").write_text(str(os.getpid()))\n'
+            'time.sleep(30)\n'
+        ))
+        self.check_interrupt(["--replace", "--undo-mode", "ask"])
+
     def test_parent_signal_terminates_native_preview(self):
+        self.check_interrupt(["--replace", "--preview-window"])
+
+    def check_interrupt(self, args):
         (self.base / "html").write_bytes(b"<p>valid</p>")
         for interruption, code in ((signal.SIGINT, 130), (signal.SIGTERM, 143)):
             self.env["MOCK_PREVIEW_PAUSE"] = "1"
             (self.base / "preview-process").unlink(missing_ok=True)
             self.undo_calls()
             proc = subprocess.Popen(
-                [*self.command, "--from", "html", "--replace", "--preview-window"],
+                [*self.command, "--from", "html", *args],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 env=self.env,
@@ -1270,6 +1317,7 @@ class TerminalClipboardTests(CliTestCase):
         del self.env["NO_CLIP"]
 
     def test_terminal_preview_accepts_rejects_or_reads_eof(self):
+        self.env["UNDO_INCOMPLETE"] = "1"
         (self.base / "plain").write_bytes(b"plain\n\n")
         for answer, expected_rc in ((b"nein\n", 4), (b"ja\n", 0), (b"\x04", 4)):
             self.undo_calls()
@@ -1281,7 +1329,7 @@ class TerminalClipboardTests(CliTestCase):
                 fcntl.ioctl(2, termios.TIOCSCTTY, 0)
 
             proc = subprocess.Popen(
-                [*self.command, "--plain", "--replace", "--preview"],
+                [*self.command, "--plain", "--replace", "--preview", "--quiet"],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=slave,
@@ -1309,6 +1357,7 @@ class TerminalClipboardTests(CliTestCase):
                     if proc.poll() is not None:
                         break
                 self.assertTrue(sent, captured)
+                self.assertIn("Rücknahme nicht möglich".encode(), captured.split(b"plain")[-1].split(b"[ja/Nein]")[0])
                 self.assertEqual(proc.wait(timeout=2), expected_rc, captured)
                 self.assertEqual(proc.stdout.read(), b"")
             finally:

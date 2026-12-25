@@ -78,6 +78,11 @@ def client(entry: str, command: str, token: str = "") -> str:
                 raise UndoError("Clipboard-Undo-Dienst hat keine gültige Antwort geliefert.", 2)
             response.extend(part)
         result = json.loads(response)
+        # Nur die eindeutige Protokollantwort des Vorgängers erlaubt einen
+        # zweiten Versuch. Der laufende Dienst behält sein bisheriges Undo.
+        if (command == "prepare-optional" and result["code"] == 2
+                and result.get("error") == "Unbekannter Clipboard-Undo-Aufruf."):
+            return client(entry, "prepare")
         if result["code"]:
             raise UndoError(result["error"], result["code"])
         response_text: str = result["result"]

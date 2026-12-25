@@ -4,6 +4,7 @@ import os
 import json
 from pathlib import Path
 import platform
+import socket
 import subprocess
 import tempfile
 
@@ -34,6 +35,33 @@ with tempfile.TemporaryDirectory(prefix="md-clip-undo-tests-", dir="/private/tmp
     assert status.returncode == 0 and json.loads(status.stdout) == {"version": 1, "undo_available": False, "pending_valid": False}, status.stderr
     assert not diagnosis_directory.exists()
     print("OK: frischer macOS-Status ohne Dienstordner")
+    legacy = work / "legacy"
+    legacy.mkdir(mode=0o700)
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(legacy / "service.sock"))
+        (legacy / "service.sock").chmod(0o600)
+        server.listen()
+        server.settimeout(5)
+        with subprocess.Popen([str(helper), "prepare-optional"], stdout=subprocess.PIPE,
+                              env=dict(os.environ, MD_CLIP_TEST_DIRECTORY=str(legacy))) as client:
+            try:
+                for command, reply in [
+                    ("prepare-optional", {"status": 1, "message": "Der Undo-Befehl ist ungültig."}),
+                    ("prepare", {"status": 0, "token": "legacy-token"}),
+                ]:
+                    with server.accept()[0] as connection:
+                        connection.settimeout(5)
+                        with connection.makefile("rb") as stream:
+                            size = int.from_bytes(stream.read(4), "big")
+                            assert json.loads(stream.read(size))["command"] == command
+                        data = json.dumps(reply).encode()
+                        connection.sendall(len(data).to_bytes(4, "big") + data)
+                assert client.communicate(timeout=5)[0].strip() == b"legacy-token"
+                assert client.returncode == 0
+            finally:
+                if client.poll() is None:
+                    client.kill()
+    print("OK: sicherer Rückfall bei laufendem Vorgängerdienst")
     try:
         subprocess.run([str(driver), str(helper), str(work)], check=True, timeout=180)
     finally:

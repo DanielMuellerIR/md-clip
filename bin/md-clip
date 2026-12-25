@@ -152,6 +152,7 @@ PREVIEW=0
 NATIVE_PREVIEW=0
 NATIVE_PREVIEW_PID=""
 RAW_IO_PID=""
+READ_TIMER_PID=""
 RAW_IO_STARTING=0
 RAW_IO_SIGNAL=0
 PREVIEW_NOTES_FILE=""
@@ -496,26 +497,49 @@ handle_interrupt() {
   if [ "$RAW_IO_STARTING" -eq 1 ]; then RAW_IO_SIGNAL="$1"
   else exit "$1"; fi
 }
+run_clip_reader() {
+  # Eine private FIFO erlaubt ein abbrechbares Zeitlimit mit Bash 3.2,
+  # auch ohne zusätzliche Werkzeuge für reine Klartexteingaben.
+  [ -p "$WORK_DIR/timer" ] || mkfifo "$WORK_DIR/timer" || return 1
+  run_io_command --clipboard "$@"
+}
+stop_read_timer() {
+  if [ -n "$READ_TIMER_PID" ]; then
+    kill -KILL "$READ_TIMER_PID" 2>/dev/null || true
+    wait "$READ_TIMER_PID" 2>/dev/null || true
+    READ_TIMER_PID=""
+  fi
+}
 run_io_command() {
-  local status
+  local status limited=0
+  if [ "$1" = --clipboard ]; then limited=1; shift; fi
   # Erst den eigenen Kindprozess erfassen, bevor ein Signal das Cleanup auslöst.
   RAW_IO_STARTING=1
   "$@" <&0 &
   RAW_IO_PID=$!
+  if [ "$limited" -eq 1 ]; then
+    ( IFS= read -r -t 5 <> "$WORK_DIR/timer" || kill -KILL "$RAW_IO_PID" 2>/dev/null ) &
+    READ_TIMER_PID=$!
+  fi
   RAW_IO_STARTING=0
   [ "$RAW_IO_SIGNAL" -eq 0 ] || exit "$RAW_IO_SIGNAL"
   if wait "$RAW_IO_PID"; then status=0; else status=$?; fi
   RAW_IO_PID=""
+  stop_read_timer
   return "$status"
 }
 cleanup_output() {
   # Weitere Signale dürfen das laufende Cleanup und den ersten Exit nicht ersetzen.
   trap ':' INT TERM
   if [ -n "$RAW_IO_PID" ]; then
-    kill -TERM "$RAW_IO_PID" >/dev/null 2>&1 || true
+    # Blockierte Anbieter können TERM ignorieren. Nur den selbst gestarteten
+    # Leser abbrechen, bevor sein Zeitgeber und das Undo freigegeben werden.
+    if [ -n "$READ_TIMER_PID" ]; then kill -KILL "$RAW_IO_PID" 2>/dev/null || true
+    else kill -TERM "$RAW_IO_PID" 2>/dev/null || true; fi
     wait "$RAW_IO_PID" 2>/dev/null || true
     RAW_IO_PID=""
   fi
+  stop_read_timer
   if [ -n "$NATIVE_PREVIEW_PID" ]; then
     kill -TERM "$NATIVE_PREVIEW_PID" >/dev/null 2>&1 || true
     wait "$NATIVE_PREVIEW_PID" 2>/dev/null || true
@@ -666,14 +690,16 @@ if [ "$REPLACE" -eq 1 ]; then
 
   # Vorschau und Konvertierung ändern die gesicherte Clipboard-Generation nicht.
   # Ein neuer Kopiervorgang währenddessen verhindert später das Ersetzen.
-  if [ "$UNSECURED" -eq 1 ]; then
-    conversion_note "Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Rücknahme nicht möglich."
+  undo_warning="Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Rücknahme nicht möglich."
+  if [ "$UNSECURED" -eq 1 ] && [ "$PREVIEW" -eq 0 ]; then
+    conversion_note "$undo_warning"
   fi
   if [ "$PREVIEW" -eq 1 ]; then
     # Eingabe bleibt auf stdin nutzbar; die Entscheidung kommt separat vom TTY.
     [ -t 2 ] && ( : < /dev/tty ) 2>/dev/null || die 2 "Vorschau benötigt ein interaktives Terminal."
     printf '%s\n' '--- Vorschau ---' >&2
     cat "$OUTPUT_FILE" >&2
+    if [ "$UNSECURED" -eq 1 ]; then printf '\n%s' "$undo_warning" >&2; fi
     printf '\nClipboard ersetzen? [ja/Nein] ' >&2
     answer=""
     IFS= read -r answer < /dev/tty || exit 4

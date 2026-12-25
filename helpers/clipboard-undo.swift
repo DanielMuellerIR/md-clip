@@ -866,7 +866,18 @@ struct ClipboardUndo {
         }
         defer { close(fd) }
         try transmit(fd, request, deadline: deadline)
-        return try receive(fd, deadline: deadline)
+        let reply: Reply = try receive(fd, deadline: deadline)
+        // Ein älterer Dienst hält eventuell noch eine gültige Sicherung.
+        // Nur bei seiner expliziten Ablehnung den sicheren Befehl versuchen.
+        if command == "prepare-optional", reply.status == 1,
+            reply.message == "Der Undo-Befehl ist ungültig."
+        {
+            let legacy = try connectService()
+            defer { close(legacy) }
+            try transmit(legacy, Request(command: "prepare"), deadline: deadline)
+            return try receive(legacy, deadline: deadline)
+        }
+        return reply
     }
     @MainActor
     static func run(configuration override: UndoConfiguration? = nil) -> Never {
