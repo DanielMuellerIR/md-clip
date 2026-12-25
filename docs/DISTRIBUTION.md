@@ -2,7 +2,7 @@
 
 Die App unterstützt macOS 14 oder neuer auf Apple Silicon. Sie enthält pandoc,
 Sparkle, die Konvertierungsressourcen und native Helfer. Installationsschritte
-für ein fertiges DMG stehen in der [README](../README.md#macos-app-installieren).
+für ein fertiges DMG stehen in der [README](../README.de.md#macos-app-installieren).
 
 ## Einstiegspunkte
 

@@ -1,192 +1,210 @@
 # md-clip
 
-md-clip wandelt formatierten Text aus der Zwischenablage in Markdown um. Auf
-macOS und Windows 11 gibt es eine App mit Vorschau. Die Kommandozeile läuft
-auch unter Linux mit X11 oder Wayland und verarbeitet zusätzlich Dateien und
-stdin.
+**🌐 Sprache / Language:** [English](README.md) · [Deutsch](README.de.md)
 
-## macOS-App installieren
+md-clip converts rich text from the clipboard, files or stdin to Markdown.
 
-Die fertige App benötigt macOS 14 oder neuer auf Apple Silicon. pandoc ist im
-Bundle enthalten. [Aktuelles DMG herunterladen](https://github.com/DanielMuellerIR/md-clip/releases/latest)
+Copy a passage from a browser or Word, run md-clip, then paste Markdown with
+headings, links and lists into your editor. The macOS and Windows 11 apps let
+you preview the result before replacing the clipboard. The command-line tool
+also runs on Linux.
 
-1. Das DMG öffnen und md-clip in den Ordner **Programme** ziehen.
-2. Die App aus **Programme** starten. Beim ersten Start kann sie den Befehl
-   `md-clip` in `/usr/local/bin/` einrichten. macOS fragt dabei nach dem Passwort.
-3. Formatierten Text kopieren, md-clip öffnen und das Ergebnis im Markdown-Editor
-   einfügen. Für den nächsten Aufruf kann die App im Dock bleiben.
+## Downloads for 1.11.0
 
-Die App beendet sich nach der Konvertierung. Ein separater Helfer sucht höchstens
-einmal täglich nach einem Update. Installiert wird nach Bestätigung. Mit
-`md-clip --check-updates` lässt sich die Suche sofort öffnen. Die aktualisierte App
-läuft beim nächsten Start. [Details zum App-Start und zur
-CLI-Einrichtung](docs/DISTRIBUTION.md#kommandozeile-aus-der-app)
+| System | Installation |
+|---|---|
+| macOS 14 or later, Apple silicon | [Signed and notarized DMG](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/md-clip-1.11.0.dmg) |
+| Windows 11, Intel or AMD | [x64 installer](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/md-clip-1.11.0-windows-x64-setup.exe) |
+| Windows 11, Arm processor | [ARM64 installer](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/md-clip-1.11.0-windows-arm64-setup.exe) |
+| Linux, X11 or Wayland | [Install the CLI from source](#install-the-cli-from-source) |
+
+[Release notes](https://github.com/DanielMuellerIR/md-clip/releases/tag/v1.11.0) ·
+[SHA-256 checksums](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/SHA256SUMS)
+
+**Before each replacement** md-clip tries to save the current clipboard.
+By default, it proceeds even if it cannot save every format. You may lose
+the current clipboard contents. To prevent that, [enable confirmation or
+safe mode](#convert-and-undo).
+
+## Install the macOS app
+
+The DMG includes the app and pandoc.
+
+1. Open the DMG and drag md-clip to **Applications**.
+2. Launch the app from **Applications**. On first launch it can set up
+   `md-clip` in `/usr/local/bin/`. macOS will ask for your password.
+3. Copy rich text, launch md-clip and paste it into your Markdown editor.
+   You can keep md-clip in the Dock for quick access.
+
+The app quits after conversion. A helper checks for updates at most once a
+day and asks before installing one. Run `md-clip --check-updates` to check
+manually. The updated app runs the next time you launch it.
+[App startup and CLI setup](docs/DISTRIBUTION.md#kommandozeile-aus-der-app)
 
 ## Windows 11
 
-Das [Windows-Setup](docs/WINDOWS.md) installiert md-clip für das eigene
-Benutzerkonto. Es enthält die benötigten Laufzeitkomponenten. Im Startmenü
-stehen **Konvertieren**, **Vorschau**, **Rückgängig** und **Einstellungen**.
-Für die Kommandozeile beim Installieren die Option für den Benutzer-PATH
-auswählen und danach ein neues Terminal öffnen.
+The installer sets up the app and CLI for your user account. The Windows
+installers are unsigned, so Windows may display a warning. This release has
+no automatic Windows update feed. Get new versions from
+[GitHub Releases](https://github.com/DanielMuellerIR/md-clip/releases).
 
-```powershell
-.\install.ps1 -AddToPath
-```
+In the **md-clip** Start menu folder, choose **Convert** to replace the
+clipboard immediately, **Preview** to check the result first, **Undo** to
+restore the last available backup or **Settings** to choose what happens
+when a full backup is unavailable. To run `md-clip` in a terminal, select the
+PATH option during installation and open a new terminal.
 
-## Kommandozeile aus dem Quelltext installieren
+The app and CLI are native ARM64 programs on Arm. Windows emulates the
+bundled x64 versions of pandoc and Perl.
+[Windows guide and build instructions](docs/WINDOWS.md)
+
+## Install the CLI from source
 
 ```bash
 git clone https://github.com/DanielMuellerIR/md-clip.git
 cd md-clip
 ```
 
-**macOS:** Mit [Homebrew](https://brew.sh) und den Xcode Command Line Tools mit Swift 6
-(`xcode-select --install`) im Projektverzeichnis ausführen:
+**macOS** requires [Homebrew](https://brew.sh) and the Xcode Command Line
+Tools with Swift 6 (`xcode-select --install`). Run these commands in the repository.
 
 ```bash
 brew bundle
 ./install.sh
 ```
 
-**Linux:** Die CLI benötigt pandoc mit RTF-Reader und Sandbox, Perl sowie Python 3.
-Für X11 sind `xclip`, `libX11` und `libXfixes` nötig. Unter Wayland liest
-`wl-paste` aus dem Paket `wl-clipboard`. Der Compositor muss für Ersetzen und
-Undo `ext-data-control` oder `wlr-data-control` anbieten. Die optionale
-Erfolgsmeldung verwendet `notify-send`.
+**Linux** requires pandoc with its RTF reader and sandbox, Perl and Python 3.
+X11 uses `xclip`, `libX11` and `libXfixes`. Wayland uses `wl-paste` from
+`wl-clipboard`. Replace and undo require a compositor with `ext-data-control`
+or `wlr-data-control`. Optional notifications use `notify-send`.
 
-| Distribution | Paketinstallation |
+| Distribution | Install packages |
 |---|---|
 | Debian, Ubuntu, Mint | `sudo apt install pandoc perl python3 xclip wl-clipboard libx11-6 libxfixes3` |
 | Fedora | `sudo dnf install pandoc perl python3 xclip wl-clipboard libX11 libXfixes` |
 | Arch | `sudo pacman -S pandoc perl python xclip wl-clipboard libx11 libxfixes` |
 
-Nur die Pakete für die eigene Sitzung sind erforderlich. Ubuntu 22.04 braucht
-eine neuere pandoc-Version mit RTF-Reader. [Offizielle pandoc-Downloads](https://github.com/jgm/pandoc/releases)
+Install only the packages for your session. Ubuntu 22.04 needs a
+[newer pandoc with RTF support](https://github.com/jgm/pandoc/releases).
+Run `./install.sh`. Linux links the command into `~/.local/bin`, which must be
+on your `PATH`. Keep the clone in place while using the link.
 
-Anschließend `./install.sh` ausführen. Linux verlinkt den Befehl in
-`~/.local/bin`, das im `PATH` liegen muss. Die CLI verwendet die Dateien des
-Klons, solange der Link eingerichtet ist.
-
-## Konvertieren und rückgängig machen
+## Convert and undo
 
 ```bash
-md-clip                         # Clipboard als Markdown auf stdout
-md-clip --replace               # Clipboard durch Markdown ersetzen
-md-clip --preview --replace     # vorher im Terminal prüfen
-md-clip --undo                  # ursprüngliche Formate wiederherstellen
+md-clip                         # write Markdown to stdout
+md-clip --replace               # replace the clipboard
+md-clip --preview --replace     # preview in the terminal first
+md-clip --undo                  # restore the original formats
 ```
 
-Zum Beispiel wird aus einem kopierten Absatz mit **Fettdruck** und einem
-[Link](https://example.com) folgendes Markdown:
+A copied paragraph with **bold text** and a [link](https://example.com)
+becomes the following Markdown.
 
 ```markdown
-Ein Absatz mit **Fettdruck** und einem [Link](https://example.com).
+A paragraph with **bold text** and a [link](https://example.com).
 ```
 
-`--replace` versucht, alle ursprünglichen Formate zu sichern. **Wenn die
-Sicherung unvollständig bleibt, ersetzt md-clip den Inhalt standardmäßig
-trotzdem. Der aktuelle Inhalt der Zwischenablage kann dabei verloren gehen.**
-Dann weist md-clip auf die fehlende Rücknahme hin. Bei erfolgreicher Sicherung
-gilt Undo einmalig, höchstens zehn Minuten und bis zur nächsten Änderung.
+With a full backup, undo works once, for up to ten minutes or until the next
+clipboard change, whichever comes first. If md-clip cannot save every format,
+the default is to replace the clipboard and report that undo is unavailable.
 
-| Modus | Verhalten bei unvollständiger Sicherung |
+| Mode | When a full backup is unavailable |
 |---|---|
-| `always` (Standard) | Trotzdem ersetzen |
-| `ask` | Abbrechen, einmal ersetzen oder künftig immer ersetzen |
-| `safe` | Ersetzung abbrechen |
+| `always` (default) | Replace anyway |
+| `ask` | Cancel, replace once or always replace from now on |
+| `safe` | Cancel the replacement |
 
 ```bash
-md-clip --settings                 # Einstellungen unter Windows und macOS
-md-clip --set-undo-mode ask        # dauerhaft für App und CLI
-md-clip --get-undo-mode            # gespeicherten Modus anzeigen
-md-clip --replace --undo-mode safe # nur für diesen Aufruf
+md-clip --settings                 # open settings on Windows or macOS
+md-clip --set-undo-mode ask        # save for the app and CLI
+md-clip --get-undo-mode            # show the saved mode
+md-clip --replace --undo-mode safe # override for one operation
 ```
 
-In der Mac-Vorschau öffnet ⌘, die Einstellungen. Bei `ask` bricht die CLI
-ohne interaktives Terminal bei fehlender Sicherung mit Exit 4 ab. Leere oder
-fehlgeschlagene Konvertierungen und eine neue Kopie verhindern in jedem Modus
-das Ersetzen. Die Terminal-Vorschau übernimmt nach Eingabe von `ja`. [Undo-Vertrag und
-Plattformgrenzen](docs/CLIPBOARD-UNDO.md)
+The German confirmation dialog warns that the current clipboard contents
+may be lost. **Einmal ja** approves this replacement only. **Immer ja** saves
+`always`. **Abbrechen** leaves the clipboard unchanged.
 
-## Dateien und stdin
+On macOS, press Command-comma in the preview to open settings. In `ask` mode,
+the CLI exits with code 4 if confirmation is needed and the terminal is
+noninteractive. Empty or failed conversions and a detected new copy prevent
+replacement in all modes. Type `ja` to accept a terminal preview.
+[Undo and platform limits](docs/CLIPBOARD-UNDO.md)
+
+## Files and stdin
 
 ```bash
-printf '<p>Hallo <strong>Welt</strong></p>' | md-clip --stdin --from html
-md-clip --input artikel.html > artikel.md
-md-clip --input notizen.txt --plain > kopie.txt
+printf '<p>Hello <strong>world</strong></p>' | md-clip --stdin --from html
+md-clip --input article.html > article.md
+md-clip --input notes.txt --plain > copy.txt
 ```
 
-Datei und stdin funktionieren ohne Desktop. Erst mit `--replace` schreiben sie
-in die Zwischenablage. Bei Dateien erkennt md-clip `.html`, `.htm`, `.rtf`,
-`.txt` und `.md` anhand der kleingeschriebenen Endung. stdin braucht
-`--from html|rtf|plain` oder `--plain`. HTML-Dateien verwenden UTF-8 und
-Klartext wird bytegenau durchgereicht.
+Files and stdin work without a desktop. Only `--replace` writes to the
+clipboard. md-clip recognizes lowercase `.html`, `.htm`, `.rtf`, `.txt` and
+`.md` file extensions. For stdin, use `--from html|rtf|plain` or `--plain`.
+HTML files use UTF-8. Plain text passes through byte for byte.
 
-stdout enthält die Nutzdaten. Status und Diagnose gehen an stderr.
-`--quiet` blendet Statusmeldungen aus, Fehler bleiben sichtbar.
+stdout carries the output. Status messages and diagnostics go to stderr.
+`--quiet` hides status messages and keeps errors visible.
 
-| Exit-Status | Bedeutung |
+| Exit code | Meaning |
 |---|---|
-| `0` | Aktion erfolgreich |
-| `1` | Quelle oder Sicherung nicht lesbar, Clipboard geändert oder Undo abgelaufen |
-| `2` | Ungültige Eingabe oder fehlende Abhängigkeit |
-| `3` | Konvertierung abgelehnt, verfügbarer Quellversuch fehlgeschlagen oder Schreiben gescheitert |
-| `4` | Vorschau oder Rückfrage abgebrochen |
-| `130`, `143` | Durch INT bzw. TERM beendet. Bereits auf stdout ausgegebene Teilbytes verwerfen. |
+| `0` | Success |
+| `1` | Source or backup unavailable, clipboard changed or undo expired |
+| `2` | Invalid arguments or missing dependency |
+| `3` | Conversion rejected, conversion attempt failed or output error |
+| `4` | Preview or confirmation cancelled |
+| `130`, `143` | Interrupted by INT or TERM on Unix. Discard any partial stdout. |
 
-## Quellen und Markdown-Optionen
+## Sources and Markdown options
 
-Automatisch versucht md-clip die verfügbaren Clipboard-Formate in der Reihenfolge
-HTML, RTF, Klartext. Bei erkanntem Microsoft-Word-HTML hat RTF Vorrang.
-`--from html` oder `--from rtf` wählen dieses Format ohne Rückfall.
-`--verbose` zeigt den verwendeten Pfad und übersprungene Versuche.
+Automatic selection tries HTML, RTF and plain text in that order. RTF takes
+precedence when md-clip recognizes Word HTML. Use `--from html` or `--from rtf`
+to require a specific format. `--verbose` shows the conversion path and skipped sources.
 
-| Option | Wirkung |
+| Option | Effect |
 |---|---|
-| `--plain`, `-p` | Klartext ausgeben |
-| `--to gfm\|markdown\|commonmark` | Markdown-Dialekt wählen. Standard ist GFM. |
-| `--strict` | Bekannte Vereinfachungen und den Rückfall von fehlgeschlagenem Rich Text auf Klartext ablehnen |
-| `--tables reject\|text` | Komplexe Tabellen ablehnen oder mit deutschen Beschriftungen als Text darstellen |
-| `--images keep\|alt\|omit` | Gelesene Bildreferenzen erhalten, durch Alternativtext ersetzen oder entfernen |
-| `--notify`, `-n` | Erfolgsmeldung anzeigen |
-| `--help` | Vollständige Liste der Optionen und Kurzformen anzeigen |
+| `--plain`, `-p` | Output plain text |
+| `--to gfm\|markdown\|commonmark` | Select a Markdown dialect. The default is GFM. |
+| `--strict` | Reject known simplifications and fallback to plain text after rich text conversion fails |
+| `--tables reject\|text` | Reject complex tables or render them as text with German labels |
+| `--images keep\|alt\|omit` | Keep image references, substitute alt text or remove images |
+| `--notify`, `-n` | Show a success notification |
+| `--help` | List options and shortcuts |
 
-Formatierte Quellen können Informationen bereits beim Kopieren verlieren.
-`--strict` lehnt bekannte Vereinfachungen der Konvertierung ab.
-Sprachloser Code kann je nach pandoc-Version und Markdown-Dialekt eingerückt
-oder mit Codezäunen erscheinen. Bildreferenzen bleiben standardmäßig erhalten.
-Bei relativen Bildadressen muss die Datei am Ziel erreichbar sein.
-Zeilenumbrüche innerhalb eines Absatzes erscheinen als zwei Leerzeichen am
-Zeilenende. Beim Entfernen dieser Leerzeichen geht der Umbruch verloren.
-[Beispiele und Inhaltsgrenzen](docs/CONVERSION.md) ·
-[Komplexe Tabellen](docs/TABLES.md) ·
-[Konvertierungsbericht und Strict](docs/CONVERSION-REPORT.md)
+Some formatting may already be lost when copying. Strict mode detects known
+conversion losses. Depending on pandoc and the selected dialect, code without
+a language may use indentation or fences. Image references are kept by default.
+Relative image paths must resolve at the destination. Two trailing spaces
+preserve line breaks within a paragraph. Trimming them removes the break.
+[Conversion examples and limits](docs/CONVERSION.md) ·
+[Complex tables](docs/TABLES.md) · [Reports and strict mode](docs/CONVERSION-REPORT.md)
 
-## Tastenkürzel und macOS-Vorschau
+## Shortcuts and preview
 
-Auf macOS in **Kurzbefehle** eine Aktion **Shell-Skript ausführen** mit
-`/usr/local/bin/md-clip --replace --notify` anlegen. In den Details des
-Kurzbefehls lässt sich eine Tastenkombination hinzufügen. Falls macOS die
-Ausführung blockiert, in den Kurzbefehle-Einstellungen Skriptaktionen zulassen.
+On macOS, add a **Run Shell Script** action in **Shortcuts** with
+`/usr/local/bin/md-clip --replace --notify`. Assign a key combination in the
+shortcut details. If macOS blocks execution, allow scripts in Shortcuts settings.
 
-Die App kann das vorbereitete Markdown vor der Übernahme in einem eigenen
-Fenster zeigen. Beide Aufrufe funktionieren auch ohne eingerichteten CLI-Link:
+These app actions also work without a CLI link.
 
 ```bash
-open -n -a "md-clip" --args --preview   # ab App-Version 1.10.0
-open -n -a "md-clip" --args --undo      # ab App-Version 1.9.0
-open -n -a "md-clip" --args --settings  # ab App-Version 1.11.0
+open -n -a "md-clip" --args --preview   # since 1.10.0
+open -n -a "md-clip" --args --undo      # since 1.9.0
+open -n -a "md-clip" --args --settings  # since 1.11.0
 ```
 
-Bei älteren Versionen kann ein App-Start mit Argumenten sofort konvertieren.
-Die native CLI-Vorschau verwendet `md-clip --replace --preview-window`.
-[Bedienung der nativen Vorschau](docs/PREVIEW.md)
+Older versions may convert immediately when launched with arguments.
+Use `md-clip --replace --preview-window` for the native preview from the CLI.
+[Preview controls](docs/PREVIEW.md)
 
-Unter Linux lässt sich `md-clip --replace --notify` in den
-Tastatureinstellungen der Desktop-Umgebung als Tastenkürzel hinterlegen.
+On Windows, assign a shortcut in the Start menu shortcut properties.
+In the preview, Ctrl+Enter accepts the result, Escape cancels and Ctrl+Z
+undoes the previous replacement. On Linux, assign `md-clip --replace --notify`
+in the desktop keyboard settings.
 
-## Diagnose und Entwicklung
+## Diagnostics and development
 
 ```bash
 md-clip --version
@@ -194,26 +212,25 @@ md-clip --doctor
 md-clip --doctor --json
 ```
 
-Doctor zeigt das verwendete Backend, vorhandene Werkzeuge und Fähigkeiten, ohne
-Clipboard-Inhalte abzurufen. [Diagnosefelder](docs/DIAGNOSTICS.md) ·
-[Zeichenkodierung](docs/ENCODING.md)
+Doctor reports the backend, available tools and capabilities without reading
+clipboard contents. [Diagnostics](docs/DIAGNOSTICS.md) · [Encoding](docs/ENCODING.md)
 
-`./tests/run-all.sh` startet die zur Plattform passenden isolierten Basisprüfungen.
-[Tests und Beiträge](CONTRIBUTING.md) ·
-[macOS-App bauen und veröffentlichen](docs/DISTRIBUTION.md) ·
-[Sparkle-Updates](docs/SPARKLE-RELEASE.md) · [Versionshistorie](CHANGELOG.md)
+Run `./tests/run-all.sh` for the isolated base tests on macOS and Linux.
+[Tests and contributing](CONTRIBUTING.md) ·
+[Build and release the macOS app](docs/DISTRIBUTION.md) ·
+[Sparkle updates](docs/SPARKLE-RELEASE.md) · [Changelog](CHANGELOG.md)
 
-## pandoc und Lizenz
+## pandoc and licensing
 
-md-clip steht unter der [MIT-Lizenz](LICENSE). Die Konvertierung übernimmt
-[pandoc](https://pandoc.org) von John MacFarlane, das md-clip als externes
-Programm aufruft. Das DMG enthält ein unverändertes pandoc-Binary unter GPL
-Version 2 oder neuer. Der Lizenztext und der Quellverweis liegen im App-Bundle
-unter `Contents/Resources/Licenses/`. Das DMG bündelt beide Programme
-als getrennte Komponenten.
+md-clip uses the [MIT license](LICENSE). It runs John MacFarlane’s
+[pandoc](https://pandoc.org) as a separate program. The app packages include
+unmodified pandoc binaries under GPL version 2 or later. See
+`Contents/Resources/Licenses/` in the Mac app for license and source details.
+On Windows, `Licenses` also contains the Strawberry Perl licenses. The .NET
+notices are next to the executable files.
 
-Der vollständige Quellcode der mitgelieferten pandoc-Version ist mindestens drei
-Jahre auf Anfrage über das [Projekt auf GitHub](https://github.com/DanielMuellerIR/md-clip)
-erhältlich. Er steht auch unter dem jeweiligen Versions-Tag im
-[pandoc-Repository](https://github.com/jgm/pandoc). Die mitgelieferte Version zeigt
-`md-clip --version`.
+The complete source code for the bundled pandoc version is available on request
+for at least three years through the [GitHub project](https://github.com/DanielMuellerIR/md-clip).
+It is also available under the corresponding tag in the
+[pandoc repository](https://github.com/jgm/pandoc). Run `md-clip --version`
+to see which version is bundled.
