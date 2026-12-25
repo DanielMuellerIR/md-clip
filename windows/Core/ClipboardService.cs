@@ -8,7 +8,8 @@ using Microsoft.Win32.SafeHandles;
 
 namespace MdClip;
 
-public sealed record ClipboardInput(byte[]? Html, byte[]? Rtf, byte[]? Plain, string? Token, bool Secured);
+public sealed record ClipboardInput(byte[]? Html, byte[]? Rtf, byte[]? Plain, string? Token, bool Secured,
+    bool? WordHtml = null, bool InvalidHtml = false);
 
 public static class ClipboardService
 {
@@ -33,7 +34,7 @@ public static class ClipboardService
         {
             var prepared = response.ReadText(64);
             var snapshotAvailable = response.ReadInt() == 1;
-            return (prepared, snapshotAvailable, response.ReadEntries());
+            return (prepared, snapshotAvailable, response.ReadEntries(3 * ClipboardNative.MaxBytes, maxCount: 3));
         });
         try
         {
@@ -46,12 +47,17 @@ public static class ClipboardService
         }
     }
 
-    public static void Replace(string token, string text)
+    internal static void ValidateText(string text)
     {
         if (text.Contains('\0'))
             throw new ClipException(3, "Windows-Zwischenablagetext darf keine Nullzeichen enthalten.");
         if (text.Length > (ClipboardNative.MaxBytes - 2) / 2)
             throw new ClipException(3, "Das Ergebnis überschreitet die Größenbegrenzung der Zwischenablage.");
+    }
+
+    public static void Replace(string token, string text)
+    {
+        ValidateText(text);
         var bytes = new byte[Encoding.Unicode.GetByteCount(text) + 2];
         Encoding.Unicode.GetBytes(text.AsSpan(), bytes.AsSpan());
         Request(ClipboardCommand.Replace, false, token, bytes, _ => true);
@@ -71,6 +77,9 @@ public static class ClipboardService
     }
 
     public static void Undo() => Request(ClipboardCommand.Undo, false, null, null, _ => true);
+
+    internal static void UndoPreview(string token) =>
+        Request(ClipboardCommand.UndoPreview, false, token, null, _ => true);
 
     public static (bool Valid, bool Undo) Status(string token)
     {
@@ -203,6 +212,9 @@ public static class ClipboardService
                 case ClipboardCommand.Undo:
                     state.UndoLast();
                     break;
+                case ClipboardCommand.UndoPreview:
+                    state.UndoLast(token);
+                    break;
                 case ClipboardCommand.StopForSetup:
                     state.Stop();
                     break;
@@ -218,7 +230,7 @@ public static class ClipboardService
             failure = error;
         }
 
-        using var writeDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        using var writeDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(capture is null ? 3 : 6));
         var response = new ClipboardWire(pipe, writeDeadline.Token);
         try
         {
@@ -259,7 +271,10 @@ public static class ClipboardService
         EnsureInteractive();
         try
         {
-            using var pipe = Connect(start);
+            using var deadline = new CancellationTokenSource(command is ClipboardCommand.Status or ClipboardCommand.Cancel
+                ? TimeSpan.FromMilliseconds(600)
+                : TimeSpan.FromSeconds(command == ClipboardCommand.Prepare ? 18 : 11));
+            using var pipe = Connect(PipeName.Value, start, deadline.Token);
             if (pipe is null)
             {
                 if (command is ClipboardCommand.Status or ClipboardCommand.Cancel or ClipboardCommand.StopForSetup)
@@ -268,9 +283,6 @@ public static class ClipboardService
                     ? "Es gibt keine gültige Ersetzung zum Rückgängigmachen."
                     : "Die Vorbereitung der Zwischenablage ist nicht mehr gültig.");
             }
-            using var deadline = new CancellationTokenSource(command is ClipboardCommand.Status or ClipboardCommand.Cancel
-                ? TimeSpan.FromMilliseconds(600)
-                : TimeSpan.FromSeconds(11));
             var wire = new ClipboardWire(pipe, deadline.Token);
             wire.WriteInt(ClipboardWire.Version);
             wire.WriteInt((int)command);
@@ -296,32 +308,46 @@ public static class ClipboardService
         }
     }
 
-    private static NamedPipeClientStream? Connect(bool start)
+    internal static NamedPipeClientStream? Connect(string name, bool start, CancellationToken deadline)
     {
-        var pipe = new NamedPipeClientStream(".", PipeName.Value, PipeDirection.InOut,
+        var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Identification);
         try
         {
-            try
+            bool launched = false;
+            while (true)
             {
-                pipe.Connect(250);
-            }
-            catch (TimeoutException) when (start)
-            {
-                StartDetachedServer();
-                pipe.Connect(6500);
+                deadline.ThrowIfCancellationRequested();
+                try
+                {
+                    pipe.ConnectAsync(250, deadline).GetAwaiter().GetResult();
+                    break;
+                }
+                catch (TimeoutException)
+                {
+                    // Solange Prepare die einzige Pipe belegt, weiter warten.
+                    // Der bisherige Dienst kann sich inzwischen beendet haben.
+                    if (Mutex.TryOpenExisting($@"Local\{name}", out var server))
+                    {
+                        server.Dispose();
+                        continue;
+                    }
+                    if (!start)
+                    {
+                        pipe.Dispose();
+                        return null;
+                    }
+                    if (!launched)
+                    {
+                        StartDetachedServer();
+                        launched = true;
+                    }
+                }
             }
             if (!GetNamedPipeServerSessionId(pipe.SafePipeHandle, out var session) || session != Session.Value ||
                 !GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var pid) || !IsSameUser(pid))
                 throw Unavailable();
             return pipe;
-        }
-        catch (TimeoutException)
-        {
-            pipe.Dispose();
-            if (start)
-                throw Unavailable();
-            return null;
         }
         catch
         {
@@ -469,8 +495,12 @@ public static class ClipboardService
             }
         }
 
-        internal void UndoLast()
+        internal void UndoLast(string? previewToken = null)
         {
+            // Der Dienst bearbeitet genau eine Anfrage zugleich. Jede neue
+            // Ersetzung verbraucht die Vorbereitung und damit auch deren Token.
+            if (previewToken != null && _pending?.Token != previewToken)
+                throw new ClipException(1, "Diese Vorschau ist nicht mehr gültig.");
             if (_undo is not { } undo)
                 throw new ClipException(1, "Es gibt keine gültige Ersetzung zum Rückgängigmachen.");
             try
@@ -493,7 +523,11 @@ public static class ClipboardService
                 ClearPending();
         }
 
-        internal (bool Valid, bool Undo) Status(string token) => (_pending?.Token == token, _undo is not null);
+        internal (bool Valid, bool Undo) Status(string token)
+        {
+            bool valid = _pending?.Token == token;
+            return (valid, valid && _undo is not null);
+        }
 
         private void ClearPending()
         {

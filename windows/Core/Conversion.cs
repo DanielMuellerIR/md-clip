@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace MdClip;
 
 public sealed record ConversionResult(byte[] Bytes, string Source, string Notes);
@@ -7,11 +5,12 @@ public sealed record ConversionResult(byte[] Bytes, string Source, string Notes)
 public static class Conversion
 {
     public static ConversionResult Run(byte[]? html, byte[]? rtf, byte[]? plain, string from,
-        string to, string images, string tables, bool strict, bool verbose, Action<string> log)
+        string to, string images, string tables, bool strict, bool verbose, Action<string> log,
+        bool? wordHtml = null, bool invalidHtml = false)
     {
         var notes = new List<string>();
         var order = from == "auto" ? new[] { "html", "rtf", "plain" } : new[] { from };
-        if (from == "auto" && html is { Length: > 0 } && IsWordHtml(html))
+        if (from == "auto" && html is { Length: > 0 } && (wordHtml ?? ClipboardSource.IsWordFile(html)))
         {
             order = ["rtf", "html", "plain"];
             Verbose("Microsoft Word: Reihenfolge RTF → HTML → Klartext");
@@ -28,6 +27,14 @@ public static class Conversion
                 "plain" => plain,
                 _ => throw new ClipException(2, "Ungültiges Eingabeformat."),
             };
+            if (source == "html" && invalidHtml)
+            {
+                if (from != "auto")
+                    throw new ClipException(3, "Ungültiges Windows-HTML-Format.");
+                hadSource = failedRich = true;
+                Note("md-clip: HTML übersprungen: ungültiges Windows-HTML-Format.");
+                continue;
+            }
             if (input is null || input.Length == 0)
             {
                 if (from == "auto")
@@ -104,6 +111,14 @@ public static class Conversion
         }
     }
 
+    public static string QueryTool(string executable, string[] arguments)
+    {
+        if (!File.Exists(executable)) return "";
+        var result = ConversionPipeline.RunProcess(executable, [], arguments, AppContext.BaseDirectory,
+            new Dictionary<string, string>(), true, TimeSpan.FromSeconds(8)).GetAwaiter().GetResult();
+        return result.Success ? System.Text.Encoding.UTF8.GetString(result.Bytes).Trim() : "";
+    }
+
     public static bool Probe()
     {
         byte[] html = "<table><tr><th>A</th></tr><tr><td>x<br>y</td></tr></table>"u8.ToArray();
@@ -124,22 +139,4 @@ public static class Conversion
         "rtf" => "RTF",
         _ => "Klartext",
     };
-
-    private static bool IsWordHtml(byte[] input)
-    {
-        // NUL nur für die Heuristik entfernen, auch bei UTF-16-HTML.
-        string html = Encoding.Latin1.GetString(input).Replace("\0", "", StringComparison.Ordinal);
-        if (html.Contains("microsoft-com:office", StringComparison.Ordinal) ||
-            html.Contains("name=Generator content=\"Microsoft", StringComparison.Ordinal))
-            return true;
-        int offset = 0;
-        for (int count = 0; count < 10; count++)
-        {
-            int marker = html.IndexOf("mso-", offset, StringComparison.Ordinal);
-            if (marker < 0)
-                return false;
-            offset = marker + 4;
-        }
-        return true;
-    }
 }

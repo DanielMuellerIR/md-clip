@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 
 namespace MdClip;
@@ -12,22 +11,7 @@ internal static class Doctor
 
     internal static string Query(string command, params string[] args)
     {
-        if (!File.Exists(command)) return "";
-        try
-        {
-            var start = new ProcessStartInfo(command)
-            {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
-                RedirectStandardError = true, RedirectStandardInput = true
-            };
-            foreach (var arg in args) start.ArgumentList.Add(arg);
-            using var proc = Process.Start(start)!;
-            proc.StandardInput.Close();
-            var output = proc.StandardOutput.ReadToEndAsync();
-            _ = proc.StandardError.ReadToEndAsync();
-            if (!proc.WaitForExit(8000)) { proc.Kill(true); return ""; }
-            return proc.ExitCode == 0 ? output.GetAwaiter().GetResult().Trim() : "";
-        }
+        try { return Conversion.QueryTool(command, args); }
         catch (Exception) { return ""; }
     }
 

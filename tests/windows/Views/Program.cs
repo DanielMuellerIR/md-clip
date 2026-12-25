@@ -127,6 +127,27 @@ internal static class Program
             preview.Height = preview.MinHeight;
             PreviewFrame(preview, "invalid-small-" + suffix, 640, 520);
 
+            ViewNative.FitPreview(preview, new Size(860, 660), new Size(640, 520),
+                new Size(16, 40), new Size(960, 500));
+            var compact = Capture(preview, "compact-" + suffix);
+            Check(preview.Height <= 500 && preview.MinHeight <= 500, "Arbeitsfläche überschritten.");
+            foreach (var action in new[] { accept, undo, Find<Button>(preview, "md-clip-preview-cancel") })
+            {
+                var rect = new Rect(action.TranslatePoint(new Point(), preview), action.RenderSize);
+                Check(new Rect(compact).Contains(rect) && rect.Height >= 28, "Aktion auf kleiner Arbeitsfläche abgeschnitten.");
+            }
+            Check(markdown.ActualHeight > 0, "Inhalt auf kleiner Arbeitsfläche fehlt.");
+            ViewNative.FitPreview(preview, new Size(860, 660), new Size(640, 520),
+                new Size(16, 40), new Size(430, 390));
+            var narrow = Capture(preview, "narrow-" + suffix);
+            var scroll = Descendants(preview).OfType<ScrollViewer>().First(item => item.Content is Grid);
+            scroll.ScrollToEnd();
+            preview.UpdateLayout();
+            Check(scroll.VerticalOffset > 0 && status.TranslatePoint(new Point(), preview).Y < undo.TranslatePoint(new Point(), preview).Y,
+                "Der Status ist auf kleiner Arbeitsfläche nicht erreichbar.");
+            foreach (var action in new[] { accept, undo, Find<Button>(preview, "md-clip-preview-cancel") })
+                Check(new Rect(narrow).Contains(new Rect(action.TranslatePoint(new Point(), preview), action.RenderSize)),
+                    "Aktion auf schmaler Arbeitsfläche abgeschnitten.");
             Volatile.Write(ref mode, -1);
             await Until(() => status.Text.Contains("fehlgeschlagen"), "Statusfehler wurde nicht angezeigt.");
             Check(!accept.IsEnabled && !undo.IsEnabled, "Statusfehler muss Übernehmen und Undo sperren.");

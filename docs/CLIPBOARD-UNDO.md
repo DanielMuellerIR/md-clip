@@ -19,6 +19,16 @@ Generation noch überprüfbar ist, kann der Helfer eine Vorbereitung ohne
 Sicherung ausstellen. Eine neue Kopie, ein defekter Dienst, eine bereits
 laufende Vorbereitung oder eine unklare Generation erlauben keinen solchen
 Ausweichweg. Für die Konvertierung muss eine lesbare Quelle verbleiben.
+Auf macOS und Linux hat jeder Leseversuch fünf Sekunden Zeit. Bei einem
+Abbruch verwirft die CLI auch bereits gelieferte Teilinhalte und versucht
+bei automatischer Quellenwahl die nächste Quelle. Unter Windows gilt die
+64-MiB-Grenze beim Lesen für jedes Quellformat einzeln und bei der Sicherung
+für alle Formate zusammen.
+
+Läuft nach einem Upgrade noch ein älterer Undo-Dienst auf macOS oder Linux,
+kann dieser nur vollständige Sicherungen vorbereiten. Bis er sich beendet,
+setzt daher auch `always` oder `ask` eine vollständige Sicherung voraus.
+Das bisherige Undo bleibt bei einem abgelehnten Versuch erhalten.
 
 ## Auswahl bei unvollständiger Sicherung
 
@@ -38,7 +48,9 @@ Ersetzung. Die Datei enthält ausschließlich den Modus. Sie liegt unter Windows
 in `%LOCALAPPDATA%\md-clip\undo-mode`, unter macOS in
 `~/Library/Application Support/md-clip/undo-mode` und unter Linux in
 `$XDG_CONFIG_HOME/md-clip/undo-mode` (Standard `~/.config/md-clip/undo-mode`).
-Eine beschädigte Einstellung muss über `--set-undo-mode` korrigiert werden.
+Auf macOS und Linux beendet die CLI eine Ersetzung mit Exit 2, wenn sie den
+gespeicherten Modus nicht lesen kann. Eine beschädigte Einstellung lässt sich
+mit `--set-undo-mode` korrigieren.
 
 ## Gültigkeit und Lebensdauer
 

@@ -34,10 +34,19 @@ internal static class ViewNative
         var dpi = VisualTreeHelper.GetDpi(window);
         double frameWidth = (outer.Width - inner.Width) / dpi.DpiScaleX;
         double frameHeight = (outer.Height - inner.Height) / dpi.DpiScaleY;
-        window.MinWidth = minimum.Width + frameWidth;
-        window.MinHeight = minimum.Height + frameHeight;
-        window.Width = client.Width + frameWidth;
-        window.Height = client.Height + frameHeight;
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        var work = GetMonitorInfo(MonitorFromWindow(handle, MonitorDefaultToNearest), ref info)
+            ? new Size(Math.Floor(info.WorkArea.Width / dpi.DpiScaleX), Math.Floor(info.WorkArea.Height / dpi.DpiScaleY))
+            : SystemParameters.WorkArea.Size;
+        FitPreview(window, client, minimum, new Size(frameWidth, frameHeight), work);
+    }
+
+    internal static void FitPreview(Window window, Size client, Size minimum, Size frame, Size work)
+    {
+        window.MinWidth = Math.Min(minimum.Width + frame.Width, work.Width);
+        window.MinHeight = Math.Min(minimum.Height + frame.Height, work.Height);
+        window.Width = Math.Min(client.Width + frame.Width, work.Width);
+        window.Height = Math.Min(client.Height + frame.Height, work.Height);
     }
 
     internal static void MakePassive(Window window, bool clickThrough)

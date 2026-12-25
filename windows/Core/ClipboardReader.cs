@@ -41,7 +41,7 @@ internal static class ClipboardReader
                 var format = response.ReadInt();
                 if (format <= 0 || format > ushort.MaxValue)
                     throw ClipboardWire.Invalid();
-                var bytes = response.ReadBytes(remaining) ?? throw ClipboardWire.Invalid();
+                var bytes = response.ReadBytes(ClipboardNative.MaxBytes) ?? throw ClipboardWire.Invalid();
                 sourceList.Add(new ClipboardEntry((uint)format, bytes));
                 remaining -= bytes.Length;
                 Volatile.Write(ref partial, new ClipboardCapture(sourceStamp, sourceList.ToArray(), null));
@@ -202,7 +202,9 @@ internal static class ClipboardReader
         {
             try
             {
-                var bytes = ClipboardNative.Read(format, remaining);
+                // Die Alternativen stammen aus derselben geöffneten Generation.
+                // Nur die Rücknahme muss insgesamt in eine Sicherung passen.
+                var bytes = ClipboardNative.Read(format, ClipboardNative.MaxBytes);
                 if (bytes is null)
                     continue;
                 var sourceStamp = ClipboardNative.CurrentStamp();
@@ -210,6 +212,7 @@ internal static class ClipboardReader
                     throw new ClipException(1, "Der Zwischenablage-Eigentümer wurde während des Lesens geändert.");
                 sources.Add(new ClipboardEntry(format, bytes));
                 remaining -= bytes.Length;
+                if (remaining < 0) secured = false;
                 response.WriteInt(-1);
                 response.WriteStamp(sourceStamp);
                 response.WriteInt(checked((int)format));

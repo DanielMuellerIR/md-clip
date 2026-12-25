@@ -22,11 +22,20 @@ internal sealed class Provider : NativeWindow
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--contracts"]) return Contracts.Run();
+        if (args is ["--block"]) { Thread.Sleep(15000); return 0; }
+        if (args is ["--keep-pipe"])
+        {
+            using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--block")
+                { UseShellExecute = false });
+            return 0;
+        }
         if (args is not ["--isolated", var path] || !File.Exists(path)) return 2;
         var provider = new Provider(Path.GetFullPath(path));
         try
         {
             provider.TestDelayed();
+            provider.TestPreviewUndo();
             provider.TestBitmap();
             provider.TestAfterClear();
             return 0;
@@ -69,6 +78,26 @@ internal sealed class Provider : NativeWindow
         Run("--undo");
         Check(Clipboard.GetText() == Original, "Rücknahme des verzögerten Textes");
         Console.WriteLine("OK: Verzögerte Quelle und synthetisierte Textformate.");
+    }
+
+    private void TestPreviewUndo()
+    {
+        Run("--stdin --plain --replace --undo-mode safe", Replacement);
+        string stale = ClipboardService.Read(true, "none").Token!;
+        Check(ClipboardService.Status(stale) == (true, true), "Vorschau mit Undo");
+        ClipboardService.Cancel(stale);
+        Run("--stdin --plain --replace --undo-mode safe", "Zweite Ersetzung");
+        try
+        {
+            ClipboardService.UndoPreview(stale);
+            throw new Exception("Abgelaufene Vorschau hat die neuere Ersetzung zurückgenommen.");
+        }
+        catch (ClipException error) when (error.ExitCode == 1) { }
+        Check(Clipboard.GetText() == "Zweite Ersetzung", "Neuere Ersetzung");
+        string active = ClipboardService.Read(true, "none").Token!;
+        ClipboardService.UndoPreview(active);
+        Check(Clipboard.GetText() == Replacement, "Undo der aktiven Vorschau");
+        Console.WriteLine("OK: Nur eine gültige Vorschau kann ihr Undo verbrauchen.");
     }
 
     private void TestBitmap()

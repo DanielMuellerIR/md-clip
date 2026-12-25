@@ -11,6 +11,7 @@ internal enum ClipboardCommand
     Undo,
     Status,
     StopForSetup,
+    UndoPreview,
 }
 
 internal sealed class ClipboardWire(Stream stream, CancellationToken cancellation = default)
@@ -76,10 +77,10 @@ internal sealed class ClipboardWire(Stream stream, CancellationToken cancellatio
         }
     }
 
-    internal ClipboardEntry[] ReadEntries(int remaining = ClipboardNative.MaxBytes)
+    internal ClipboardEntry[] ReadEntries(int remaining, int maxCount = ClipboardNative.MaxFormats)
     {
         int count = ReadInt();
-        if (count < 0 || count > ClipboardNative.MaxFormats)
+        if (count < 0 || count > maxCount || remaining < 0)
             throw Invalid();
         var entries = new ClipboardEntry[count];
         for (int i = 0; i < count; i++)
@@ -87,7 +88,7 @@ internal sealed class ClipboardWire(Stream stream, CancellationToken cancellatio
             var format = ReadInt();
             if (format <= 0 || format > ushort.MaxValue)
                 throw Invalid();
-            var bytes = ReadBytes(remaining) ?? throw Invalid();
+            var bytes = ReadBytes(Math.Min(remaining, ClipboardNative.MaxBytes)) ?? throw Invalid();
             entries[i] = new ClipboardEntry((uint)format, bytes);
             remaining -= bytes.Length;
         }

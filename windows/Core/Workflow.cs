@@ -41,9 +41,10 @@ public static class Workflow
                 catch (Exception) { ui.Log("Die Einblendung ist nicht verfügbar."); }
             }
         }
-        void Undo()
+        void Undo(string? previewToken = null)
         {
-            ClipboardService.Undo();
+            if (previewToken == null) ClipboardService.Undo();
+            else ClipboardService.UndoPreview(previewToken);
             const string text = "Ursprüngliche Clipboard-Formate wiederhergestellt.";
             Success(text, text);
         }
@@ -81,7 +82,8 @@ public static class Workflow
                 plain = options.From == "plain" ? data : null;
             }
             var result = Conversion.Run(html, rtf, plain, options.From, options.To, options.Images,
-                options.Tables, options.Strict, options.Verbose, message => { if (!options.Quiet) ui.Log(message); });
+                options.Tables, options.Strict, options.Verbose, message => { if (!options.Quiet) ui.Log(message); },
+                input.WordHtml, input.InvalidHtml);
             var bytes = result.Bytes;
             string summary = result.Source == "plain" ? "Klartext übernommen" :
                 result.Notes.Length == 0 ? "Markdown erzeugt" : "Markdown erzeugt (siehe Hinweise)";
@@ -103,6 +105,7 @@ public static class Workflow
             string text;
             try { text = new UTF8Encoding(false, true).GetString(bytes); }
             catch (DecoderFallbackException) { throw new ClipException(3, "Das Ergebnis ist kein gültiger UTF-8-Text."); }
+            ClipboardService.ValidateText(text);
             if (options.Preview && !input.Secured)
                 ui.Log("Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Rücknahme nicht möglich.");
             if (options.Preview && !ui.Confirm(bytes)) return 4;
@@ -115,9 +118,8 @@ public static class Workflow
                 int decision = ui.Preview(text, notes.Trim(), pending!);
                 if (decision == 5)
                 {
-                    ClipboardService.Cancel(pending!);
+                    Undo(pending!);
                     pending = null;
-                    Undo();
                     return 0;
                 }
                 if (decision == 4) return 4;

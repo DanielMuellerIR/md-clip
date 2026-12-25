@@ -43,9 +43,10 @@ internal sealed class PreviewView : Window
 
         // Die mittlere Zeile wächst. Die übrigen Zeilen übernehmen Maße und
         // Reihenfolge der AppKit-Ansicht.
-        var layout = new Grid { Margin = new Thickness(20) };
-        KeyboardNavigation.SetTabNavigation(layout, KeyboardNavigationMode.Cycle);
-        for (int row = 0; row < 7; row++)
+        var panel = new DockPanel { Margin = new Thickness(20) };
+        KeyboardNavigation.SetTabNavigation(panel, KeyboardNavigationMode.Cycle);
+        var layout = new Grid { Height = 360 };
+        for (int row = 0; row < 6; row++)
         {
             layout.RowDefinitions.Add(new RowDefinition
             {
@@ -53,7 +54,7 @@ internal sealed class PreviewView : Window
                 MinHeight = row == 4 ? 128 : 0,
             });
         }
-        Content = layout;
+        Content = panel;
 
         var title = ViewControls.Label("Markdown vor dem Ersetzen prüfen", 17);
         title.FontWeight = FontWeights.Bold;
@@ -118,7 +119,37 @@ internal sealed class PreviewView : Window
         ViewControls.Place(actions, undo, 0);
         ViewControls.Place(actions, cancel, 0, 2);
         ViewControls.Place(actions, accept, 0, 3);
-        ViewControls.Place(layout, actions, 6);
+        actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        actions.SizeChanged += (_, e) =>
+        {
+            bool narrow = e.NewSize.Width < 440;
+            Grid.SetColumnSpan(undo, narrow ? 4 : 1);
+            Grid.SetRow(cancel, narrow ? 1 : 0);
+            Grid.SetRow(accept, narrow ? 1 : 0);
+            undo.Margin = new Thickness(0, 0, 0, narrow ? 8 : 0);
+        };
+        DockPanel.SetDock(actions, Dock.Bottom);
+        panel.Children.Add(actions);
+        // Auf kleinen Arbeitsflächen bleiben die Aktionen stehen. Die Höhe
+        // begrenzen, damit WPF auch dann nur den sichtbaren Markdown-Teil misst.
+        var body = new ScrollViewer
+        {
+            Content = layout,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+        };
+        // Umgebrochene Hinweise und Statuszeilen zählen zur scrollbaren Höhe.
+        FrameworkElement[] fixedRows = [title, explanation, count, notesBox, statusLabel];
+        void FitBody(object sender, SizeChangedEventArgs e)
+        {
+            double required = fixedRows.Sum(row => row.ActualHeight + row.Margin.Top + row.Margin.Bottom);
+            layout.Height = Math.Max(body.ActualHeight, required + layout.RowDefinitions[4].MinHeight);
+        }
+        foreach (var row in fixedRows) row.SizeChanged += FitBody;
+        body.SizeChanged += FitBody;
+        panel.Children.Add(body);
 
         Loaded += (_, _) =>
         {
@@ -223,7 +254,7 @@ internal sealed class PreviewView : Window
     private void Update((bool Valid, bool Undo)? value)
     {
         accept.IsEnabled = value?.Valid == true;
-        undo.IsEnabled = value?.Undo == true;
+        undo.IsEnabled = value is { Valid: true, Undo: true };
         if (firstStatus && IsActive && (Keyboard.FocusedElement is null || IsKeyboardFocused))
             Keyboard.Focus(accept.IsEnabled ? accept : notesBox);
         firstStatus = false;

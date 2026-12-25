@@ -11,8 +11,9 @@ internal static partial class ClipboardSource
         var html = entries.FirstOrDefault(entry => entry.Format == ClipboardNative.HtmlFormat)?.Bytes;
         var rtf = entries.FirstOrDefault(entry => entry.Format == ClipboardNative.RtfFormat)?.Bytes;
         var unicode = entries.FirstOrDefault(entry => entry.Format == ClipboardNative.UnicodeText)?.Bytes;
-        return new ClipboardInput(html is null ? null : ExtractHtml(html), rtf is null ? null : TrimZero(rtf),
-            unicode is null ? null : ExtractPlain(unicode), token, secured);
+        var extracted = html is null ? default : ExtractHtml(html);
+        return new ClipboardInput(extracted.Fragment, rtf is null ? null : TrimZero(rtf),
+            unicode is null ? null : ExtractPlain(unicode), token, secured, extracted.Word, extracted.Invalid);
     }
 
     private static byte[] ExtractPlain(byte[] bytes)
@@ -31,7 +32,7 @@ internal static partial class ClipboardSource
         return end == bytes.Length ? bytes : bytes[..end];
     }
 
-    private static byte[]? ExtractHtml(byte[] raw)
+    private static (byte[]? Fragment, bool Word, bool Invalid) ExtractHtml(byte[] raw)
     {
         var bytes = (ReadOnlySpan<byte>)raw;
         var zero = bytes.IndexOf((byte)0);
@@ -60,7 +61,7 @@ internal static partial class ClipboardSource
             endHtml = bytes.Length;
         }
         if (startHtml < 0)
-            return null;
+            return (null, false, !bytes.IsEmpty);
 
         var document = bytes[startHtml..endHtml];
         ReadOnlySpan<byte> fragment;
@@ -77,20 +78,21 @@ internal static partial class ClipboardSource
                 ? document[(openingIndex + opening.Length)..closingIndex]
                 : document;
         }
-        if (fragment.IsEmpty)
-            return null;
+        // Die Word-Kennung kann außerhalb der Auswahl stehen. Das Fragment
+        // selbst bleibt unverändert, auch bei Kontext aus dem HTML-Kopf.
+        return fragment.IsEmpty ? default : (fragment.ToArray(), IsWord(document), false);
+    }
 
-        // Die Konvertierung erkennt Word wie auf macOS am Office-Marker. Wenn er
-        // außerhalb der Auswahl steht, übernehmen wir nur den Marker als Kommentar.
-        if (!IsWord(fragment) && IsWord(document))
-        {
-            var marker = "<!-- microsoft-com:office -->\n"u8;
-            var result = new byte[marker.Length + fragment.Length];
-            marker.CopyTo(result);
-            fragment.CopyTo(result.AsSpan(marker.Length));
-            return result;
-        }
-        return fragment.ToArray();
+    internal static bool IsWordFile(byte[] bytes)
+    {
+        if (!bytes.AsSpan().Contains((byte)0))
+            return IsWord(bytes);
+        // Nur für die Heuristik auch UTF-16 und eingestreute NULs zulassen.
+        byte[] compact = new byte[bytes.Length];
+        int length = 0;
+        foreach (byte value in bytes)
+            if (value != 0) compact[length++] = value;
+        return IsWord(compact.AsSpan(0, length));
     }
 
     private static bool IsWord(ReadOnlySpan<byte> html)

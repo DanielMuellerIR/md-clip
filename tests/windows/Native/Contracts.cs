@@ -1,0 +1,64 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Text;
+using MdClip;
+
+// Ohne Zugriff auf den Inhalt der interaktiven Zwischenablage ausführbar.
+internal static class Contracts
+{
+    internal static int Run()
+    {
+        byte[] plain = Encoding.Unicode.GetBytes("Klartext\0");
+        var invalid = ClipboardSource.ToInput([
+            new(ClipboardNative.HtmlFormat, "StartHTML:-1\r\nkein HTML"u8.ToArray()),
+            new(ClipboardNative.UnicodeText, plain)]);
+        Reject(() => Conversion.Run(invalid.Html, null, invalid.Plain, "auto", "gfm", "keep", "reject",
+            true, false, _ => { }, invalid.WordHtml, invalid.InvalidHtml));
+        var word = ClipboardSource.ToInput([new(ClipboardNative.HtmlFormat,
+            "<html><!--microsoft-com:office--><!--StartFragment-->Text<!--EndFragment--></html>"u8.ToArray())]);
+        if (word.WordHtml != true || !word.Html.AsSpan().SequenceEqual("Text"u8))
+            throw new Exception("Word-Kontext oder Fragment falsch.");
+        if (!ClipboardSource.IsWordFile(Encoding.Unicode.GetBytes(string.Concat(Enumerable.Repeat("mso-x", 10)))))
+            throw new Exception("Word aus UTF-16 nicht erkannt.");
+        ClipboardService.ValidateText(new string('x', 33554431));
+        Reject(() => ClipboardService.ValidateText(new string('x', 33554432)));
+        CheckBusyService();
+        foreach (var mode in new[] { "--block", "--keep-pipe" })
+        {
+            var watch = Stopwatch.StartNew();
+            Reject(() => ConversionPipeline.RunProcess(Environment.ProcessPath!, new byte[1024 * 1024],
+                [mode], AppContext.BaseDirectory, new Dictionary<string, string>(), false,
+                TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(7)).GetAwaiter().GetResult());
+            if (watch.Elapsed.TotalSeconds > 6) throw new Exception("Prozessfrist überschritten.");
+        }
+        Console.WriteLine("OK: Strict, Word-Kontext, UTF-16-Grenze und blockierte Prozesskanäle.");
+        return 0;
+    }
+
+    private static void CheckBusyService()
+    {
+        string name = "md-clip-test-" + Guid.NewGuid().ToString("N");
+        using var lifetime = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var mutex = new Mutex(false, $@"Local\{name}");
+        using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1,
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        using var first = new NamedPipeClientStream(".", name, PipeDirection.InOut);
+        var ready = server.WaitForConnectionAsync(lifetime.Token);
+        first.Connect(1000);
+        ready.GetAwaiter().GetResult();
+        var second = Task.Run(() => ClipboardService.Connect(name, false, lifetime.Token));
+        Thread.Sleep(650);
+        first.Dispose();
+        server.Disconnect();
+        server.WaitForConnectionAsync(lifetime.Token).GetAwaiter().GetResult();
+        using var client = second.GetAwaiter().GetResult();
+        if (client?.IsConnected != true) throw new Exception("Belegter Dienst als fehlend behandelt.");
+    }
+
+    private static void Reject(Action operation)
+    {
+        try { operation(); }
+        catch (ClipException error) when (error.ExitCode == 3) { return; }
+        throw new Exception("Erwarteter Abbruch mit Exit 3 fehlt.");
+    }
+}

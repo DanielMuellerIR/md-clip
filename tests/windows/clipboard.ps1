@@ -712,6 +712,31 @@ try {
     Assert-OriginalFormats
     Write-Host 'OK: HTML, RTF, Unicode und Binärdaten; Undo genau einmal.'
 
+    $invalid = [ordered]@{}
+    $invalid.Add($HtmlFormat, $Utf8.GetBytes("StartHTML:-1`r`nStartFragment:999`r`nkein HTML"))
+    $invalid.Add($TextFormat, $Unicode.GetBytes($OriginalText + [char]0))
+    $Clipboard.Put($invalid)
+    $LastTestSequence = [MdClipTestClipboard]::Sequence
+    Invoke-Cli -Arguments @('--strict','--replace','--quiet') -ExitCode 3
+    Assert-Sequence $LastTestSequence
+    Assert-Text $OriginalText
+
+    # Die Quellformate passen einzeln, die Sicherung insgesamt aber nicht.
+    $word = [ordered]@{}
+    $wordHtml = [byte[]]::new(40MB)
+    $wordRtf = [byte[]]::new(30MB)
+    (New-HtmlBytes '<!-- microsoft-com:office --><p>HTML</p>').CopyTo($wordHtml, 0)
+    $RtfBytes.CopyTo($wordRtf, 0)
+    $word.Add($HtmlFormat, $wordHtml)
+    $word.Add($RtfFormat, $wordRtf)
+    $Clipboard.Put($word)
+    $LastTestSequence = [MdClipTestClipboard]::Sequence
+    $chosen = Invoke-Cli -Arguments @('--quiet') -ReadOutput
+    if ($chosen.Trim() -cne 'RTF **fett**') { throw 'Große Word-Kopie verwendet nicht RTF.' }
+    Invoke-Cli -Arguments @('--replace','--undo-mode','safe','--quiet') -ExitCode 1
+    Assert-Sequence $LastTestSequence
+    Publish-Original
+
     $plain = @('--stdin', '--plain', '--replace', '--undo-mode')
     Invoke-Cli -Arguments ($plain + @('always', '--quiet')) -InputText $ConvertedText
     $LastTestSequence = [MdClipTestClipboard]::Sequence
@@ -736,6 +761,10 @@ try {
     Invoke-Cli -Arguments ($plain + @('safe', '--quiet')) -InputText $ConvertedText -ExitCode 1
     Assert-Sequence $LastTestSequence
     Assert-OriginalFormats
+    $modeBefore = Invoke-Cli -Arguments @('--get-undo-mode') -ReadOutput
+    Invoke-Cli -Arguments ($plain + @('ask', '--preview', '--quiet')) -InputText ('x' * 34MB) -ExitCode 3
+    Assert-Sequence $LastTestSequence
+    if ((Invoke-Cli -Arguments @('--get-undo-mode') -ReadOutput) -cne $modeBefore) { throw 'Undo-Modus verändert.' }
     Invoke-Cli -Arguments ($plain + @('ask', '--quiet')) -InputText $ConvertedText -ExitCode 4
     Assert-Sequence $LastTestSequence
     Assert-OriginalFormats
