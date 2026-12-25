@@ -70,6 +70,10 @@ die direkt ausführbaren Ausgaben. Für eine Prüfung ohne Setup-Compiler
 `-SkipInstaller` angeben. Auf ARM64 sind die .NET-Programme nativ. Pandoc
 und Strawberry Perl verwenden die x64-Emulation von Windows 11.
 Die Lizenztexte und Quellverweise liegen im jeweiligen Paket.
+Bei einem kombinierten Build auf x64 prüft das Skript für ARM64 den
+Paketinhalt und die mitgelieferten x64-Werkzeuge. Vor der Auslieferung
+auf Windows ARM64 zusätzlich `build\windows\win-arm64\md-clip.exe --doctor --json`
+ausführen und die HTML- und RTF-Konvertierung prüfen.
 
 Ein lokaler Build hat keine öffentliche Windows-Herausgebersignatur. Die
 Deinstallation über **Installierte Apps** entfernt die eigenen Verknüpfungen
@@ -104,7 +108,7 @@ Zwischenablage wird dadurch nicht erneut konvertiert.
 
 ## Prüfen
 
-Die ersten drei Prüfungen verwenden keine echte Zwischenablage. Die UI-Probe
+Die folgenden Prüfungen verwenden keine echte Zwischenablage. Die UI-Probe
 benötigt einen angemeldeten Desktop und ein neues Ausgabeverzeichnis.
 Sie prüft die tatsächliche Fenstergröße und erzeugt zusätzliche Renderings
 bei 100, 150 und 200 Prozent. Damit lässt sich die Darstellung vergleichen.
@@ -113,6 +117,8 @@ Ein Monitorwechsel bei geöffnetem Fenster ist separat zu prüfen.
 ```powershell
 $cli = (Resolve-Path .\build\windows\win-arm64\md-clip.exe).Path
 python tests/windows/cli.py $cli
+.\tests\windows\build.ps1
+dotnet run --project tests/windows/Native/Native.csproj -- --contracts
 dotnet run --project tests/windows/Updates/Updates.csproj
 dotnet run --project tests/windows/Views/Views.csproj -- --capture .\build\ansichten
 ```

@@ -152,7 +152,7 @@ try {
     }
 
     $versionText = Invoke-InstalledCli @('--version')
-    Assert-Check ($versionText -match '(?m)^md-clip ([0-9]+(?:\.[0-9]+){2,3})\r?$') 'Die CLI meldet keine Produktversion.'
+    Assert-Check ($versionText -match '(?m)^md-clip ([0-9]+(?:\.[0-9]+){2})\r?$') 'Die CLI meldet keine Produktversion.'
     $result.version = $Matches[1]
     $doctor = (Invoke-InstalledCli @('--doctor', '--json')) | ConvertFrom-Json
     Assert-Check ($doctor.version -eq $result.version -and $doctor.backend -eq 'windows') 'Doctor meldet falsche Produktversion oder Plattform.'
@@ -177,6 +177,13 @@ try {
         $result.kept_installed = $true
     }
     else {
+        # Auch eine defekte Installation ohne aktiven Dienst ist reparierbar.
+        $core = Join-Path $installDir 'MdClip.Core.dll'
+        Remove-Item -LiteralPath $core
+        Invoke-SetupProcess $setup.FullName ($silent + @('/TASKS=addtopath', '/NOCLOSEAPPLICATIONS')) `
+            (Join-Path $scratch 'repair.log')
+        Assert-Check (Test-Path -LiteralPath $core -PathType Leaf) 'Reparatur fehlgeschlagen.'
+        Remove-Item -LiteralPath $core
         $uninstallAttempted = $true
         Invoke-SetupProcess $uninstaller $silent (Join-Path $scratch 'uninstall.log')
         # Inno entfernt seinen laufenden Uninstaller nach Prozessende.

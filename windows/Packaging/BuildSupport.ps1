@@ -127,12 +127,23 @@ function Merge-PublishDirectory {
 }
 
 function Test-BuildDependencies {
-    param([string] $Directory)
+    param([string] $Directory, [string] $Architecture, [string] $HostArchitecture)
+
+    foreach ($dll in 'perl542.dll', 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll') {
+        if (-not (Test-Path -LiteralPath "$Directory\tools\perl\bin\$dll" -PathType Leaf)) {
+            throw "Im Perl-Verzeichnis fehlt $dll."
+        }
+    }
 
     Push-Location -LiteralPath $Directory
     try {
         $pandocVersion = Invoke-BuildTool "$Directory\tools\pandoc\pandoc.exe" @('--version')
         Write-Host ($pandocVersion | Select-Object -First 1)
+        Invoke-BuildTool "$Directory\tools\perl\bin\perl.exe" @('-Mstrict', '-Mwarnings', '-e', 'exit 0')
+        if ($Architecture -eq 'arm64' -and $HostArchitecture -eq 'x64') {
+            Write-Host 'ARM64-Paketinhalt geprueft. --doctor auf Windows ARM64 ausfuehren.'
+            return
+        }
         # Der echte Konvertierungsweg prueft auch Lua -> Perl und Unicode-Tabellen.
         $doctor = (Invoke-BuildTool "$Directory\md-clip.exe" @('--doctor', '--json')) | ConvertFrom-Json
         if (-not $doctor.capabilities.html_conversion -or -not $doctor.capabilities.rtf_conversion) {

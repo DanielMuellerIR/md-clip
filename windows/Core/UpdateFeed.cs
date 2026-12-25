@@ -13,15 +13,24 @@ public sealed class UpdateFeed
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
         { Timeout = TimeSpan.FromMinutes(5) };
     private readonly Uri root;
-    private readonly string publicKey;
+    private readonly RSAParameters publicKey;
     public static string Architecture => RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
 
-    public UpdateFeed(string directory)
+    public UpdateFeed(string directory, bool requireHttps = false)
     {
-        publicKey = File.ReadAllText(Path.Combine(directory, "update-public.pem"));
+        string pem = File.ReadAllText(Path.Combine(directory, "update-public.pem")).Trim();
+        if (!PemEncoding.TryFind(pem, out var fields) || pem[fields.Location] != pem ||
+            pem[fields.Label] != "PUBLIC KEY")
+            throw new InvalidDataException("Öffentlicher Update-Schlüssel fehlt.");
+        using var verifier = RSA.Create();
+        byte[] der = Convert.FromBase64String(pem[fields.Base64Data]);
+        verifier.ImportSubjectPublicKeyInfo(der, out int consumed);
+        if (consumed != der.Length || verifier.KeySize < 2048)
+            throw new InvalidDataException("Ungültiger RSA-Schlüssel.");
+        publicKey = verifier.ExportParameters(false);
         root = new Uri(File.ReadAllText(Path.Combine(directory, "update-url.txt")).Trim(), UriKind.Absolute);
-        if ((root.Scheme != Uri.UriSchemeHttps && !(root.IsFile && !root.IsUnc)) ||
-            root.Query.Length != 0 || root.Fragment.Length != 0 || root.UserInfo.Length != 0 ||
+        if ((root.Scheme != Uri.UriSchemeHttps && !(root.IsFile && !root.IsUnc && !requireHttps)) ||
+            !root.IsWellFormedOriginalString() || root.Query.Length != 0 || root.Fragment.Length != 0 || root.UserInfo.Length != 0 ||
             !root.AbsolutePath.EndsWith('/'))
             throw new InvalidDataException("Ungültige Updatequelle.");
     }
@@ -49,8 +58,8 @@ public sealed class UpdateFeed
         await Fetch(file, manifest, 16384);
         await Fetch(file + ".sig", signature, 1024);
         using var verifier = RSA.Create();
-        verifier.ImportFromPem(publicKey);
-        if (verifier.KeySize < 2048 || !verifier.VerifyData(manifest.ToArray(), signature.ToArray(),
+        verifier.ImportParameters(publicKey);
+        if (!verifier.VerifyData(manifest.ToArray(), signature.ToArray(),
                 HashAlgorithmName.SHA256, RSASignaturePadding.Pss))
             throw new InvalidDataException("Update-Signatur ungültig.");
         var info = JsonSerializer.Deserialize<UpdateInfo>(manifest.ToArray());

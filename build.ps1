@@ -19,19 +19,18 @@ if (-not $Version) {
     if (-not $versionLine) { throw 'VERSION fehlt in bin/md-clip.' }
     $Version = $versionLine.Matches[0].Groups[1].Value
 }
-if ($Version -notmatch '^(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2,3}$' -or
+if ($Version -notmatch '^(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}\z' -or
     @($Version.Split('.') | Where-Object { [int] $_ -gt 65535 }).Count -gt 0) {
-    throw 'Die Version muss drei oder vier numerische Komponenten von 0 bis 65535 haben.'
+    throw 'Die Version muss drei numerische Komponenten von 0 bis 65535 haben.'
 }
 
-if (-not $Architecture) {
-    $processor = Get-CimInstance Win32_Processor | Select-Object -First 1
-    switch ($processor.Architecture) {
-        9 { $Architecture = 'x64' }
-        12 { $Architecture = 'arm64' }
-        default { throw 'Unterstuetzt werden Windows 11 x64 und ARM64.' }
-    }
+$processor = Get-CimInstance Win32_Processor | Select-Object -First 1
+$hostArchitecture = switch ($processor.Architecture) {
+    9 { 'x64' }
+    12 { 'arm64' }
+    default { throw 'Unterstuetzt werden Windows 11 x64 und ARM64.' }
 }
+if (-not $Architecture) { $Architecture = $hostArchitecture }
 $architectures = if ($Architecture -eq 'all') { @('arm64', 'x64') } else { @($Architecture.ToLowerInvariant()) }
 
 $dotnet = (Get-Command dotnet.exe -CommandType Application).Source
@@ -48,6 +47,16 @@ New-Item -ItemType Directory -Force -Path $cache, $stage | Out-Null
 
 try {
     $packaging = Join-Path $PSScriptRoot 'windows\Packaging'
+    if ($UpdateConfig) {
+        $config = New-Item -ItemType Directory -Path "$stage\update"
+        foreach ($file in 'update-url.txt','update-public.pem') {
+            Copy-Item -LiteralPath (Join-Path $UpdateConfig $file) -Destination $config.FullName
+        }
+        Invoke-BuildTool $dotnet @('build', "$packaging\CheckUpdateConfig\CheckUpdateConfig.csproj",
+            '-c', 'Release', '--artifacts-path', "$stage\dotnet", '-o', "$stage\check")
+        & $dotnet "$stage\check\CheckUpdateConfig.dll" $config.FullName
+        if ($LASTEXITCODE -ne 0) { throw 'Update-Konfiguration ist ungueltig.' }
+    }
     $dependencies = Get-Content -Raw -LiteralPath "$packaging\dependencies.json" | ConvertFrom-Json
     $tools = Join-Path $stage 'tools'
     $licenses = Join-Path $stage 'Licenses'
@@ -79,15 +88,9 @@ try {
             }
         }
         if ($UpdateConfig) {
-            $key = Get-Content -Raw -LiteralPath (Join-Path $UpdateConfig 'update-public.pem')
-            $url = (Get-Content -Raw -LiteralPath (Join-Path $UpdateConfig 'update-url.txt')).Trim()
-            if ($key -cnotmatch '(?s)^-----BEGIN PUBLIC KEY-----[A-Za-z0-9+/=\r\n]+-----END PUBLIC KEY-----\s*$' -or
-                $url -notmatch '^https://[^?#@]+/$') { throw 'Update-Konfiguration ist ungueltig.' }
-            foreach ($file in 'update-url.txt','update-public.pem') {
-                Copy-Item -LiteralPath (Join-Path $UpdateConfig $file) -Destination $publish
-            }
+            Copy-Item -LiteralPath "$stage\update\update-url.txt", "$stage\update\update-public.pem" -Destination $publish
         }
-        Test-BuildDependencies -Directory $publish
+        Test-BuildDependencies -Directory $publish -Architecture $arch -HostArchitecture $hostArchitecture
 
         if (-not $SkipInstaller) {
             $installerName = "md-clip-$Version-windows-$arch-setup"

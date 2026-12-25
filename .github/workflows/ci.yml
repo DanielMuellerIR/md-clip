@@ -123,9 +123,10 @@ jobs:
       - name: Windows-App und CLI ohne Systeminstallation bauen
         shell: pwsh
         run: |
-          ./build.ps1 -Architecture x64 -SkipInstaller
+          ./tests/windows/build.ps1
+          ./build.ps1 -Architecture all -SkipInstaller
           dotnet build tests/windows/Views/Views.csproj -c Release
-          dotnet build tests/windows/Native/Native.csproj -c Release
+          dotnet run --project tests/windows/Native/Native.csproj -c Release -- --contracts
       - name: Gemeinsame Fixtures und Windows-Verträge ohne Desktop
         shell: pwsh
         run: python tests/windows/cli.py build/windows/win-x64/md-clip.exe

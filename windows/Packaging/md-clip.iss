@@ -219,8 +219,26 @@ begin
   SuppressibleMsgBox(CustomMessage('PathError'), mbError, MB_OK, IDOK);
 end;
 
-{ Nur die eigene Installation ansprechen. Eine offene Vorschau darf
-  durch das Setup nicht beendet werden. }
+{ Die installierte CLI kann selbst reparaturbedürftig sein. Nur wenn
+  kein Dienst dieser Installation läuft, ist ihr Start entbehrlich. }
+function ClipboardHelperInactive(Cli: string): Boolean;
+var
+  Locator, Services, Helpers: Variant;
+begin
+  Result := False;
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Services := Locator.ConnectServer('.', 'root\cimv2');
+    StringChangeEx(Cli, '\', '\\', True);
+    Helpers := Services.ExecQuery(
+      'SELECT ProcessId FROM Win32_Process WHERE Name = "md-clip.exe" AND ' +
+      'ExecutablePath = "' + Cli + '" AND CommandLine LIKE "%--internal-clipboard-server%"');
+    Result := Helpers.Count = 0;
+  except
+    Log('Clipboard service query failed: ' + GetExceptionMessage);
+  end;
+end;
+
 function StopClipboardHelper: Boolean;
 var
   Cli: string;
@@ -228,7 +246,9 @@ var
 begin
   Cli := ExpandConstant('{app}\md-clip.exe');
   Result := True;
-  if FileExists(Cli) then
+  if not FileExists(Cli) then Exit;
+  Result := ClipboardHelperInactive(Cli);
+  if not Result then
     Result := Exec(Cli, '--internal-stop-for-setup', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 

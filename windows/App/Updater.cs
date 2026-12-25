@@ -38,7 +38,11 @@ internal static class Updater
         try { if (!mutex.WaitOne(0)) return 0; } catch (AbandonedMutexException) { }
         try
         {
-            CleanDownloads();
+            try { CleanDownloads(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Gesperrte Altdateien dürfen die nächste Updatesuche nicht verhindern.
+            }
             var feed = new UpdateFeed(AppContext.BaseDirectory);
             var update = feed.Check(new Version(Workflow.Version)).GetAwaiter().GetResult();
             if (update == null)
@@ -71,10 +75,17 @@ internal static class Updater
         if (!Directory.Exists(root)) return;
         foreach (var dir in new DirectoryInfo(root).EnumerateDirectories())
         {
-            if (!Guid.TryParseExact(dir.Name, "N", out _) || dir.Attributes.HasFlag(FileAttributes.ReparsePoint)
-                || dir.LastWriteTimeUtc > DateTime.UtcNow.AddDays(-1)) continue;
-            foreach (var old in dir.EnumerateFiles("md-clip-*-setup.exe")) old.Delete();
-            if (!dir.EnumerateFileSystemInfos().Any()) dir.Delete();
+            try
+            {
+                if (!Guid.TryParseExact(dir.Name, "N", out _) || dir.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                    || dir.LastWriteTimeUtc > DateTime.UtcNow.AddDays(-1)) continue;
+                foreach (var old in dir.EnumerateFiles("md-clip-*-setup.exe")) old.Delete();
+                if (!dir.EnumerateFileSystemInfos().Any()) dir.Delete();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Andere Downloadordner bleiben unabhängig davon bereinigbar.
+            }
         }
     }
 }

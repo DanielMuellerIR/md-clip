@@ -19,8 +19,28 @@ try
     var source = Path.Combine(dir, "md-clip-" + arch + ".json");
     var target = Directory.CreateDirectory(Path.Combine(dir, "download")).FullName;
     var url = Path.Combine(dir, "update-url.txt");
+    var pem = Path.Combine(dir, "update-public.pem");
+    File.WriteAllText(pem, key.ExportSubjectPublicKeyInfoPem());
+    File.WriteAllText(url, "https://example.invalid/updates/");
+    _ = new UpdateFeed(dir, requireHttps: true);
+    void RejectConfig()
+    {
+        try { _ = new UpdateFeed(dir, requireHttps: true); }
+        catch (Exception error) when (error is InvalidDataException or CryptographicException or UriFormatException) { return; }
+        throw new Exception("Ungültige Paketkonfiguration akzeptiert.");
+    }
+    using (var small = RSA.Create(1024))
+        File.WriteAllText(pem, small.ExportSubjectPublicKeyInfoPem());
+    RejectConfig();
+    File.WriteAllText(pem, key.ExportSubjectPublicKeyInfoPem());
+    foreach (string address in new[] { "https:///", "http://example.invalid/", "https://example.invalid/path",
+        "https://user@example.invalid/", "https://example.invalid/?test", "https://example.invalid/#hash" })
+    {
+        File.WriteAllText(url, address);
+        RejectConfig();
+    }
     File.WriteAllText(url, new Uri(dir + Path.DirectorySeparatorChar).AbsoluteUri);
-    File.WriteAllText(Path.Combine(dir, "update-public.pem"), key.ExportSubjectPublicKeyInfoPem());
+    RejectConfig();
     var feed = new UpdateFeed(dir);
     using var package = File.OpenRead(file);
     var info = new UpdateInfo(version.ToString(), arch, Convert.ToHexString(SHA256.HashData(package)));
