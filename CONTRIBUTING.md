@@ -32,6 +32,16 @@ sowie ein möglichst kleines Beispiel ohne private Clipboard-Inhalte. Größere
   erwarteter Markdown-Zeilenumbruch sein. Änderungen an erwarteten Ausgaben
   gehören mit der Begründung in denselben Beitrag.
 
+### Windows
+
+Die Projekte unter `windows/` teilen ihre Ablaufsteuerung in `Core`.
+`Cli` übernimmt Terminal und Diagnose, `App` die WPF-Oberfläche und Updates.
+Die gemeinsamen Perl- und Lua-Ressourcen bleiben die Quelle der
+Konvertierungsregeln. Änderungen an Quellenwahl, Pipeline-Stufen, Berichten
+und Optionen auch im Windows-Adapter prüfen. Die gemeinsamen Fixtures
+sind in allen drei Systemen maßgeblich. Die Windows-Laufzeit verwendet
+die von `build.ps1` bereitgestellten Werkzeuge. [Build und Tests](docs/WINDOWS.md)
+
 ## Prüfungen
 
 ```bash

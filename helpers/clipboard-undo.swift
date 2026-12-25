@@ -48,6 +48,10 @@ private func encode<T: Encodable>(_ value: T) throws -> Data {
 private struct Failure: Error {
     let status: Int
     let message: String
+    var incompleteCapture = false
+}
+private func incompleteCapture(_ message: String) -> Failure {
+    Failure(status: 1, message: message, incompleteCapture: true)
 }
 private func fail(_ status: Int, _ message: String) -> Failure { Failure(status: status, message: message) }
 private struct Format: Codable {
@@ -86,6 +90,7 @@ private struct Reply: Codable {
     var confirmation: Confirmation?
     var undoAvailable: Bool?
     var pendingValid: Bool?
+    var unsecured: Bool?
 }
 
 private struct UndoStatus: Encodable {
@@ -114,6 +119,13 @@ struct ClipboardUndo {
     private var pasteboard: NSPasteboard {
         if let name = configuration.pasteboardName { return NSPasteboard(name: name) }
         return .general
+    }
+
+    private func hasPasteboardSession() -> Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return session?[kCGSessionUserIDKey as String] as? Int == Int(getuid())
+            && session?[kCGSessionOnConsoleKey as String] as? Bool == true
+            && session?[kCGSessionLoginDoneKey as String] as? Bool == true
     }
 
     private func childProcess(arguments: [String]) throws -> Process {
@@ -238,11 +250,15 @@ struct ClipboardUndo {
     }
     @MainActor
     private func readPasteboard<Value: Codable>(
+        expectedCount: Int? = nil,
         using: (String, Data, inout Value) -> Void,
         startingWith: () -> Value
     ) throws -> PasteboardRead<Value> {
         let board = pasteboard
         let count = board.changeCount
+        guard expectedCount == nil || count == expectedCount else {
+            throw fail(1, "Das Clipboard wurde während der Sicherung geändert.")
+        }
         let items = board.pasteboardItems ?? []
         var totalBytes = 0
         var totalTypes = 0
@@ -250,7 +266,7 @@ struct ClipboardUndo {
         for item in items {
             let types = item.types
             guard !types.isEmpty else {
-                throw fail(1, "Ein Clipboard-Element bietet keine sicherbaren Formate an.")
+                throw incompleteCapture("Ein Clipboard-Element bietet keine sicherbaren Formate an.")
             }
             // Dateiversprechen enthalten nur Provider-Beschreibungen, keine vollständigen
             // Dateidaten. Ihr ausführbarer Provider lässt sich aus Rohbytes nicht retten.
@@ -267,30 +283,29 @@ struct ClipboardUndo {
                     return aliases.contains(where: { filePromises.contains($0) })
                 })
             else {
-                throw fail(
-                    1,
+                throw incompleteCapture(
                     "Das Clipboard enthält ein Dateiversprechen, das nicht vollständig gesichert werden kann."
                 )
             }
             totalTypes += types.count
-            guard totalTypes <= 128 else { throw fail(1, "Das Clipboard enthält mehr als 128 Formate.") }
+            guard totalTypes <= 128 else { throw incompleteCapture("Das Clipboard enthält mehr als 128 Formate.") }
             var formats = startingWith()
             var seen = Set<String>()
             for type in types {
                 guard seen.insert(type.rawValue).inserted else {
-                    throw fail(1, "Ein Clipboard-Element bietet denselben Formatnamen mehrfach an.")
+                    throw incompleteCapture("Ein Clipboard-Element bietet denselben Formatnamen mehrfach an.")
                 }
                 guard board.changeCount == count else {
                     throw fail(1, "Das Clipboard wurde während der Sicherung geändert.")
                 }
                 guard type.rawValue.utf8.count <= 4096, let bytes = item.data(forType: type) else {
-                    throw fail(1, "Ein Clipboard-Format konnte nicht vollständig gelesen werden.")
+                    throw incompleteCapture("Ein Clipboard-Format konnte nicht vollständig gelesen werden.")
                 }
                 guard board.changeCount == count else {
                     throw fail(1, "Das Clipboard wurde während der Sicherung geändert.")
                 }
                 guard bytes.count <= maximumBytes - totalBytes else {
-                    throw fail(1, "Das Clipboard ist größer als 64 MiB.")
+                    throw incompleteCapture("Das Clipboard ist größer als 64 MiB.")
                 }
                 totalBytes += bytes.count
                 using(type.rawValue, bytes, &formats)
@@ -303,8 +318,9 @@ struct ClipboardUndo {
         return PasteboardRead(count: count, items: contents)
     }
     @MainActor
-    private func capture() throws -> Snapshot {
+    private func capture(expectedCount: Int?) throws -> Snapshot {
         try readPasteboard(
+            expectedCount: expectedCount,
             using: { type, bytes, formats in
                 // Keine Pasteboard-/Provider-Puffer über einen Eigentümerwechsel behalten.
                 let ownedBytes = bytes.withUnsafeBytes { buffer in
@@ -405,7 +421,11 @@ struct ClipboardUndo {
         case "confirm":
             reply = Reply(status: 0, confirmation: try confirmPublication())
         case "capture":
-            reply = Reply(status: 0, snapshot: try capture())
+            do {
+                reply = Reply(status: 0, snapshot: try capture(expectedCount: request.count))
+            } catch let error as Failure where error.incompleteCapture && request.count != nil {
+                reply = Reply(status: error.status, message: error.message, unsecured: true)
+            }
         case "replace", "restore":
             let count = try writeClipboard(request) { clear in
                 // Ein Dienst aus der vorherigen App-Version erwartet nur die JSON-Antwort.
@@ -507,10 +527,11 @@ struct ClipboardUndo {
             response = bytesReceived[bytesReceived.index(after: separator)...]
         }
         if interrupted {
-            throw fail(
-                1,
-                "Ein Clipboard-Format hat das Zeitlimit überschritten; das Clipboard bleibt unverändert, sofern noch kein Schreiben begonnen hatte."
-            )
+            let message = "Ein Clipboard-Format hat das Zeitlimit überschritten; das Clipboard bleibt unverändert, sofern noch kein Schreiben begonnen hatte."
+            if request.command == "capture", request.count != nil, stop?.isRequested != true {
+                return Reply(status: 1, message: message, unsecured: true)
+            }
+            throw fail(1, message)
         }
         guard pipesClosed, process.terminationStatus == 0 else {
             throw fail(1, "Der Clipboard-Worker konnte nicht abgeschlossen werden.")
@@ -576,10 +597,10 @@ struct ClipboardUndo {
         guard chmod(socketPath, 0o600) == 0, listen(listener, 8) == 0 else {
             throw fail(2, "Der Undo-Dienst konnte nicht gestartet werden.")
         }
-        var pending: (token: String, snapshot: Snapshot, expires: Double)?
+        var pending: (token: String, count: Int, snapshot: Snapshot?, expires: Double)?
         var committed: (snapshot: Snapshot, count: Int, expires: Double)?
         var idleSince = now()
-        var hadSnapshot = false
+        var hadPreparation = false
         var stopping = false
         @discardableResult
         func invalidateSnapshots(at clock: Double) -> Bool {
@@ -587,7 +608,7 @@ struct ClipboardUndo {
             if let entry = committed, clock >= entry.expires { committed = nil }
             guard pending != nil || committed != nil else { return false }
             let count = pasteboard.changeCount
-            if let entry = pending, count != entry.snapshot.count { pending = nil }
+            if let entry = pending, count != entry.count { pending = nil }
             if let entry = committed, count != entry.count { committed = nil }
             return true
         }
@@ -600,7 +621,7 @@ struct ClipboardUndo {
             }
             // Nach Ablauf, Verbrauch oder Verwerfen auch den Prozess beenden: frühere
             // Clipboard-Bytes bleiben damit nicht im freigegebenen Heap des Dienstes.
-            if hadSnapshot && pending == nil && committed == nil && clock - idleSince > 0.5 { break }
+            if hadPreparation && pending == nil && committed == nil && clock - idleSince > 0.5 { break }
             var descriptor = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
             if poll(&descriptor, 1, 250) <= 0 { continue }
             let fd = accept(listener, nil, nil)
@@ -626,24 +647,44 @@ struct ClipboardUndo {
                     reply = Reply(
                         status: 0, undoAvailable: committed != nil,
                         pendingValid: pending != nil && pending?.token == request.token)
-                case "prepare":
+                case "prepare", "prepare-optional":
                     guard pending == nil else {
                         throw fail(1, "Eine Clipboard-Sicherung ist bereits in Vorbereitung.")
                     }
-                    let result = try runWorker(Request(command: "capture"), stop: stop)
-                    guard result.status == 0, let snapshot = result.snapshot else {
+                    var expectedCount: Int?
+                    if request.command == "prepare-optional" {
+                        guard configuration.pasteboardName != nil || hasPasteboardSession() else {
+                            throw fail(1, "Die macOS-Sitzung für den Clipboard-Zugriff ist nicht verfügbar.")
+                        }
+                        // Die ursprüngliche Generation bleibt auch bei einem blockierten Worker bekannt.
+                        expectedCount = pasteboard.changeCount
+                    }
+                    let result = try runWorker(Request(command: "capture", count: expectedCount), stop: stop)
+                    let snapshot: Snapshot?
+                    let count: Int
+                    if result.status == 0, let captured = result.snapshot {
+                        snapshot = captured
+                        count = captured.count
+                    } else if let expectedCount, result.unsecured == true {
+                        guard configuration.pasteboardName != nil || hasPasteboardSession() else {
+                            throw fail(1, "Die macOS-Sitzung für den Clipboard-Zugriff ist nicht verfügbar.")
+                        }
+                        snapshot = nil
+                        count = expectedCount
+                    } else {
                         throw fail(
                             result.status == 0 ? 1 : result.status,
                             result.message ?? "Das Clipboard konnte nicht gesichert werden.")
                     }
-                    guard pasteboard.changeCount == snapshot.count else {
+                    guard !stop.isRequested else { throw fail(1, "Der Undo-Dienst wurde beendet.") }
+                    guard (expectedCount == nil || count == expectedCount), pasteboard.changeCount == count else {
                         throw fail(1, "Das Clipboard wurde während der Sicherung geändert.")
                     }
                     let token = UUID().uuidString
-                    pending = (token, snapshot, now() + configuration.pendingSeconds)
+                    pending = (token, count, snapshot, now() + configuration.pendingSeconds)
                     preparedToken = token
-                    hadSnapshot = true
-                    reply = Reply(status: 0, token: token)
+                    hadPreparation = true
+                    reply = Reply(status: 0, token: token, unsecured: snapshot == nil ? true : nil)
                 case "cancel":
                     guard let entry = pending, entry.token == request.token else {
                         throw fail(1, "Die vorbereitete Clipboard-Sicherung ist nicht mehr verfügbar.")
@@ -655,13 +696,16 @@ struct ClipboardUndo {
                         throw fail(1, "Die vorbereitete Clipboard-Sicherung ist nicht mehr verfügbar.")
                     }
                     let result = try runWorker(
-                        Request(command: "replace", bytes: request.bytes, count: entry.snapshot.count),
+                        Request(command: "replace", bytes: request.bytes, count: entry.count),
                         stop: stop
                     ) { clear in
                         pending = nil
                         let expiry = clear.uptime + configuration.undoSeconds
-                        committed = pasteboard.changeCount == clear.count && now() < expiry
-                            ? (entry.snapshot, clear.count, expiry) : nil
+                        if let snapshot = entry.snapshot, pasteboard.changeCount == clear.count, now() < expiry {
+                            committed = (snapshot, clear.count, expiry)
+                        } else {
+                            committed = nil
+                        }
                     }
                     guard result.status == 0 else {
                         throw fail(
@@ -786,7 +830,7 @@ struct ClipboardUndo {
     private func client() throws -> Reply {
         let arguments = Array(CommandLine.arguments.dropFirst())
         guard let command = arguments.first,
-            ["prepare", "replace", "cancel", "undo", "available", "diagnose", "status", "stop"].contains(
+            ["prepare", "prepare-optional", "replace", "cancel", "undo", "available", "diagnose", "status", "stop"].contains(
                 command),
             command == "status"
                 ? [1, 2].contains(arguments.count)
@@ -794,19 +838,14 @@ struct ClipboardUndo {
         else {
             throw fail(
                 2,
-                "Aufruf: clipboard-undo prepare | replace TOKEN | cancel TOKEN | undo | available | diagnose | status [TOKEN] | stop"
+                "Aufruf: clipboard-undo prepare | prepare-optional | replace TOKEN | cancel TOKEN | undo | available | diagnose | status [TOKEN] | stop"
             )
         }
         if command == "diagnose" {
             if serviceExists() { try checkDirectory(create: false) }
             _ = try socketAddress()
             // Sitzungsmetadaten benötigen weder Pasteboard-Zugriff noch GUI-Start.
-            let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-            let ready =
-                session?[kCGSessionUserIDKey as String] as? Int == Int(getuid())
-                && session?[kCGSessionOnConsoleKey as String] as? Bool == true
-                && session?[kCGSessionLoginDoneKey as String] as? Bool == true
-            print(ready ? "ok" : "macos-session-missing")
+            print(hasPasteboardSession() ? "ok" : "macos-session-missing")
             return Reply(status: 0)
         }
         if command == "available" {
@@ -822,7 +861,7 @@ struct ClipboardUndo {
             if command == "status" {
                 return Reply(status: 0, undoAvailable: false, pendingValid: false)
             }
-            guard command == "prepare" else { throw failure }
+            guard command == "prepare" || command == "prepare-optional" else { throw failure }
             fd = try connectOrStartService(deadline: deadline)
         }
         defer { close(fd) }
@@ -875,7 +914,7 @@ struct ClipboardUndo {
                         pending_valid: reply.pendingValid ?? false)
                     FileHandle.standardOutput.write(try encode(state) + Data([10]))
                 } else if let token = reply.token {
-                    print(token)
+                    print(reply.unsecured == true ? "unsecured:\(token)" : token)
                 }
                 if let message = reply.message {
                     FileHandle.standardError.write(Data((message + "\n").utf8))

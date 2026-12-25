@@ -2,6 +2,9 @@
 use strict;
 use warnings;
 
+binmode(STDIN, ':raw');
+binmode(STDOUT, ':raw');
+
 my $directory = __FILE__ =~ m{^(.*/)} ? $1 : './';
 require(($directory =~ m{^/} ? '' : './') . $directory . 'conversion-support.pl');
 

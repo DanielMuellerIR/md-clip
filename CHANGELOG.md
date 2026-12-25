@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.11.0 — 2026-12-25
+
+- Windows 11 erhält eine App mit Vorschau, Einblendung, Kommandozeile,
+  einmaliger Rücknahme und einem Installer für das eigene Benutzerkonto.
+- Wenn die Zwischenablage nicht vollständig gesichert werden kann, ersetzt
+  md-clip ihren Inhalt standardmäßig trotzdem. Wer das vermeiden möchte,
+  wählt Nachfragen oder den sicheren Modus. Diese Wahl gilt für App und CLI.
+- Die Vorschau unter macOS bietet die Einstellungen im App-Menü an.
+
 ## 1.10.24 — 2026-12-08
 
 - Auf macOS startet Clipboard-Undo nach Ende eines Dienstes auch bei

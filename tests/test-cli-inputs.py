@@ -65,10 +65,15 @@ if undo:
     action = args[0]
     with (base / "undo-calls").open("a") as log:
         log.write(action + "\n")
-    if action == "prepare":
+    if action in ("prepare", "prepare-optional"):
         if os.environ.get("UNDO_FAIL_PREPARE"):
             sys.exit(1)
-        print("mock-token")
+        if os.environ.get("UNDO_INCOMPLETE"):
+            if action == "prepare":
+                sys.exit(1)
+            print("unsecured:mock-token")
+        else:
+            print("mock-token")
         sys.exit()
     if action == "cancel":
         if os.environ.get("UNDO_PAUSE_CANCEL"):
@@ -174,6 +179,7 @@ class CliTestCase(unittest.TestCase):
             os.environ,
             PATH=str(self.runtime) + os.pathsep + os.environ["PATH"],
             MOCK_ROOT=str(self.base),
+            HOME=str(self.base), XDG_CONFIG_HOME=str(self.base / "config"),
             MOCK_PLATFORM="Linux",
             WAYLAND_DISPLAY="",
             NO_CLIP="1",
@@ -628,6 +634,30 @@ class ClipboardCases:
             )
             self.assertEqual((self.base / "html").read_bytes(), rich)
 
+    def test_optional_undo_and_settings(self):
+        self.env.update(NO_CLIP="0", UNDO_INCOMPLETE="1")
+        self.assertEqual(self.run_cli(["--get-undo-mode"]).stdout, b"always\n")
+        replace = ["--stdin", "--plain", "--replace"]
+        output = self.base / "written"
+        result = self.run_cli(replace, b"example")
+        self.assertIn("Rücknahme nicht möglich".encode(), result.stderr)
+        self.assertEqual(output.read_bytes(), b"example")
+        self.assertEqual(self.undo_calls(), ["prepare-optional", "replace"])
+        self.run_cli(["--set-undo-mode", "ask"])
+        self.run_cli(replace, b"blocked", 4)
+        self.assertEqual(self.undo_calls(), ["prepare-optional", "cancel"])
+        self.run_cli(replace + ["--undo-mode", "safe"], b"blocked", 1)
+        self.assertEqual(self.undo_calls(), ["prepare"])
+        self.assertEqual(output.read_bytes(), b"example")
+        self.run_cli(replace + ["--undo-mode", "always"], b"once")
+        self.assertEqual(output.read_bytes(), b"once")
+        self.assertEqual(self.run_cli(["--get-undo-mode"]).stdout, b"ask\n")
+        self.run_cli(["--set-undo-mode", "safe"])
+        self.run_cli(replace, b"blocked", 1)
+        self.run_cli(["--undo-mode", "always"], rc=2)
+        self.run_cli(["--set-undo-mode", "other"], rc=2)
+        self.assertEqual(output.read_bytes(), b"once")
+
     def test_undo_dispatch_and_option_validation(self):
         for args in (
             ["--undo", "--replace"],
@@ -677,7 +707,7 @@ class ClipboardCases:
             self.assertFalse(result.stdout)
             self.assertIn(b"Konvertierungsbericht", result.stderr)
             self.assertEqual((self.base / "written").read_bytes(), b"protected")
-            self.assertEqual(self.undo_calls(), ["prepare", "cancel"])
+            self.assertEqual(self.undo_calls(), ["prepare-optional", "cancel"])
 
     def test_failed_prepare_or_replace_preserves_clipboard(self):
         for flag in ("UNDO_FAIL_PREPARE", "UNDO_FAIL_REPLACE"):
@@ -687,9 +717,9 @@ class ClipboardCases:
             self.assertEqual((self.base / "written").read_bytes(), b"protected")
             self.assertEqual(
                 self.undo_calls(),
-                ["prepare"]
+                ["prepare-optional"]
                 if flag == "UNDO_FAIL_PREPARE"
-                else ["prepare", "replace", "cancel"],
+                else ["prepare-optional", "replace", "cancel"],
             )
             self.env.pop(flag)
 
@@ -706,7 +736,7 @@ class ClipboardCases:
                 (self.base / "written").read_bytes() == b"HTML rescue"
                 and b"RTF-Kopf" in p.stderr
             )
-            self.assertEqual(self.undo_calls(), ["prepare", "replace"])
+            self.assertEqual(self.undo_calls(), ["prepare-optional", "replace"])
         (self.base / "html").unlink()
         self.undo_calls()
         p = self.run_cli(["--replace"])
@@ -714,18 +744,18 @@ class ClipboardCases:
             (self.base / "written").read_bytes() == b"plain fallback\n\n"
             and b"RTF-Kopf" in p.stderr
         )
-        self.assertEqual(self.undo_calls(), ["prepare", "replace"])
+        self.assertEqual(self.undo_calls(), ["prepare-optional", "replace"])
         (self.base / "written").write_bytes(b"protected")
         self.undo_calls()
         self.run_cli(["--replace", "--strict"], rc=3)
         self.assertTrue(
             (self.base / "written").read_bytes() == b"protected"
-            and self.undo_calls() == ["prepare", "cancel"]
+            and self.undo_calls() == ["prepare-optional", "cancel"]
         )
         self.run_cli(["--replace", "--from", "rtf"], rc=3)
         self.assertTrue(
             (self.base / "written").read_bytes() == b"protected"
-            and self.undo_calls() == ["prepare", "cancel"]
+            and self.undo_calls() == ["prepare-optional", "cancel"]
         )
 
     def test_nested_tables_fall_back_to_rtf_or_plain(self):
@@ -735,26 +765,26 @@ class ClipboardCases:
             (self.base / "rtf").write_bytes(b"{\\rtf1\\ansi RTF rescue}")
             p = self.run_cli(["--replace", "--to", target])
             self.assertEqual((self.base / "written").read_bytes(), b"RTF rescue")
-            self.assertEqual(self.undo_calls(), ["prepare", "replace"])
+            self.assertEqual(self.undo_calls(), ["prepare-optional", "replace"])
             self.assertTrue(
                 b"verschachtelte Tabelle" in p.stderr and b"RTF verwendet" in p.stderr
             )
             p = self.run_cli(["--replace", "--strict", "--to", target])
             self.assertEqual((self.base / "written").read_bytes(), b"RTF rescue")
-            self.assertEqual(self.undo_calls(), ["prepare", "replace"])
+            self.assertEqual(self.undo_calls(), ["prepare-optional", "replace"])
             (self.base / "rtf").unlink()
             p = self.run_cli(["--replace", "--to", target])
             self.assertEqual((self.base / "written").read_bytes(), b"plain\n\n")
-            self.assertEqual(self.undo_calls(), ["prepare", "replace"])
+            self.assertEqual(self.undo_calls(), ["prepare-optional", "replace"])
             self.assertTrue(b"Klartext" in p.stderr and not p.stdout)
             (self.base / "written").write_bytes(b"protected")
             p = self.run_cli(["--replace", "--strict", "--to", target], rc=3)
             self.assertTrue(b"Strenger Modus" in p.stderr and not p.stdout)
             self.assertEqual((self.base / "written").read_bytes(), b"protected")
-            self.assertEqual(self.undo_calls(), ["prepare", "cancel"])
+            self.assertEqual(self.undo_calls(), ["prepare-optional", "cancel"])
             self.run_cli(["--replace", "--from", "html", "--to", target], rc=3)
             self.assertEqual((self.base / "written").read_bytes(), b"protected")
-            self.assertEqual(self.undo_calls(), ["prepare", "cancel"])
+            self.assertEqual(self.undo_calls(), ["prepare-optional", "cancel"])
 
     def test_invisible_rich_input_falls_back_to_visible_content(self):
         (self.base / "plain").write_bytes(b"plain\n\n")
@@ -786,7 +816,7 @@ class ClipboardCases:
             p = self.run_cli(["--replace", *flags], rc=3)
             self.assertTrue(b"Strenger Modus" in p.stderr and not p.stdout)
             self.assertEqual((self.base / "written").read_bytes(), b"protected")
-            self.assertEqual(self.undo_calls(), ["prepare", "cancel"])
+            self.assertEqual(self.undo_calls(), ["prepare-optional", "cancel"])
         (self.base / "html").unlink()
         (self.base / "rtf").unlink(missing_ok=True)
         self.undo_calls()
@@ -795,12 +825,12 @@ class ClipboardCases:
         self.assertTrue(
             b"R\xc3\xbcckfall" not in p.stderr and b"Vereinfachung" not in p.stderr
         )
-        self.assertEqual(self.undo_calls(), ["prepare", "replace"])
+        self.assertEqual(self.undo_calls(), ["prepare-optional", "replace"])
         (self.base / "html").write_bytes(NESTED)
         self.undo_calls()
         self.run_cli(["--strict", "--plain", "--replace"])
         self.assertEqual((self.base / "written").read_bytes(), b"plain\n\n")
-        self.assertEqual(self.undo_calls(), ["prepare", "replace"])
+        self.assertEqual(self.undo_calls(), ["prepare-optional", "replace"])
 
     def test_image_loss_is_reported_and_strict_mode_cancels(self):
         image_html = (
@@ -815,14 +845,14 @@ class ClipboardCases:
                 self.assertTrue(b"Text" in written and b"![" not in written)
                 self.assertEqual(b"Diagramm" in written, mode == "alt")
                 self.assertIn(b"1 Bild", p.stderr)
-                self.assertEqual(self.undo_calls(), ["prepare", "replace"])
+                self.assertEqual(self.undo_calls(), ["prepare-optional", "replace"])
                 (self.base / "written").write_bytes(b"protected")
                 p = self.run_cli(
                     ["--replace", "--images", mode, "--strict", "--to", target], rc=3
                 )
                 self.assertTrue(b"Bildvereinfachung" in p.stderr and not p.stdout)
                 self.assertEqual((self.base / "written").read_bytes(), b"protected")
-                self.assertEqual(self.undo_calls(), ["prepare", "cancel"])
+                self.assertEqual(self.undo_calls(), ["prepare-optional", "cancel"])
 
     def test_text_tables_and_empty_image_output(self):
         (self.base / "html").write_bytes(NESTED)
@@ -834,7 +864,7 @@ class ClipboardCases:
             )
             self.assertIn(b"2 Tabellen", p.stderr)
             self.assertIn(b"VALUE", (self.base / "written").read_bytes())
-            self.assertEqual(self.undo_calls(), ["prepare", "replace"])
+            self.assertEqual(self.undo_calls(), ["prepare-optional", "replace"])
             (self.base / "written").unlink()
             p = self.run_cli(
                 [
@@ -850,7 +880,7 @@ class ClipboardCases:
                 rc=3,
             )
             self.assertTrue(not p.stdout and not (self.base / "written").exists())
-            self.assertEqual(self.undo_calls(), ["prepare", "cancel"])
+            self.assertEqual(self.undo_calls(), ["prepare-optional", "cancel"])
             self.assertIn(b"Strenger Modus", p.stderr)
         for mode in ("alt", "omit"):
             (self.base / "html").write_bytes(b'<img src="x">')
@@ -859,7 +889,7 @@ class ClipboardCases:
             self.assertTrue(
                 not p.stdout and (self.base / "written").read_bytes() == b"protected"
             )
-            self.assertEqual(self.undo_calls(), ["prepare", "cancel"])
+            self.assertEqual(self.undo_calls(), ["prepare-optional", "cancel"])
 
     def test_non_terminal_preview_does_not_replace(self):
         (self.base / "html").write_bytes(NESTED)
@@ -925,7 +955,7 @@ class ClipboardCases:
                     out, _ = proc.communicate(timeout=2)
                     if io_mode == "stdin":
                         self.assertTrue(
-                            not out and self.undo_calls() == ["prepare", "cancel"]
+                            not out and self.undo_calls() == ["prepare-optional", "cancel"]
                         )
                     else:
                         self.assertTrue(
@@ -1040,7 +1070,7 @@ class ClipboardCases:
                     (self.base / "written").read_bytes() == b"protected"
                     and self.undo_calls()
                     == [
-                        "prepare",
+                        "prepare-optional",
                         "cancel",
                     ]
                 )
@@ -1088,6 +1118,28 @@ class MacOSClipboardTests(ClipboardCases, CliTestCase):
         preview.parent.mkdir()
         self.write_executable(preview, python_mock(PREVIEW_MOCK))
 
+    def test_gui_undo_decisions_are_explicit_and_persistent(self):
+        self.write_executable(self.runtime / "osascript", python_mock(
+            'import os,sys,pathlib\n'
+            'source=sys.stdin.read()\n'
+            'assert "Der aktuelle Inhalt der Zwischenablage" in sys.argv[-1]\n'
+            'assert all(name in source for name in ("Abbrechen", "Einmal ja", "Immer ja"))\n'
+            'print(os.environ["DIALOG_RESULT"])\n'
+        ))
+        self.env.update(UNDO_INCOMPLETE="1", MD_CLIP_GUI="1")
+        self.run_cli(["--set-undo-mode", "ask"])
+        (self.base / "plain").write_bytes(b"markdown")
+        output = self.base / "written"
+        for choice, rc, mode in (("Abbrechen", 4, "ask"), ("Einmal ja", 0, "ask"),
+                                 ("Immer ja", 0, "always")):
+            output.write_bytes(b"protected")
+            self.env["DIALOG_RESULT"] = choice
+            self.run_cli(["--plain", "--replace"], rc=rc)
+            self.assertEqual(self.run_cli(["--get-undo-mode"]).stdout.decode().strip(), mode)
+            self.assertEqual(output.read_bytes(), b"protected" if rc else b"markdown")
+        self.env["DIALOG_RESULT"] = "Abbrechen"
+        self.run_cli(["--plain", "--replace"])
+
     def test_native_preview_requires_undo_status(self):
         self.env["UNDO_FAIL_STATUS"] = "1"
         (self.base / "preview-data").unlink(missing_ok=True)
@@ -1132,7 +1184,7 @@ class MacOSClipboardTests(ClipboardCases, CliTestCase):
             )
             self.assertEqual(
                 self.undo_calls(),
-                ["prepare", "replace"] if decision == 0 else ["prepare", "cancel"],
+                ["prepare-optional", "replace"] if decision == 0 else ["prepare-optional", "cancel"],
             )
             self.assertEqual(
                 (self.base / "written").read_bytes(),
@@ -1145,7 +1197,7 @@ class MacOSClipboardTests(ClipboardCases, CliTestCase):
         self.env["UNDO_SUCCESS"] = "1"
         self.undo_calls()
         self.run_cli(["--from", "html", "--replace", "--preview-window"])
-        self.assertEqual(self.undo_calls(), ["prepare", "cancel", "undo"])
+        self.assertEqual(self.undo_calls(), ["prepare-optional", "cancel", "undo"])
 
     def test_native_preview_surfaces_fallback_and_strict_prevents_opening(self):
         (self.base / "html").write_bytes(NESTED)
@@ -1164,7 +1216,7 @@ class MacOSClipboardTests(ClipboardCases, CliTestCase):
             not (self.base / "preview-data").exists()
             and self.undo_calls()
             == [
-                "prepare",
+                "prepare-optional",
                 "cancel",
             ]
         )
@@ -1194,7 +1246,7 @@ class MacOSClipboardTests(ClipboardCases, CliTestCase):
                 proc.send_signal(interruption)
                 out, error = proc.communicate(timeout=5)
                 self.assertEqual(proc.returncode, code, (code, proc.returncode, error))
-                self.assertTrue(not out and self.undo_calls() == ["prepare", "cancel"])
+                self.assertTrue(not out and self.undo_calls() == ["prepare-optional", "cancel"])
                 try:
                     os.kill(child, 0)
                 except ProcessLookupError:
@@ -1272,7 +1324,7 @@ class TerminalClipboardTests(CliTestCase):
             self.assertEqual(
                 self.undo_calls(),
                 [
-                    "prepare",
+                    "prepare-optional",
                     "replace" if expected_rc == 0 else "cancel",
                 ],
             )
@@ -1292,7 +1344,7 @@ class TerminalClipboardTests(CliTestCase):
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
                     calls = self.base / "undo-calls"
-                    if calls.exists() and calls.read_text().splitlines() == ["prepare"]:
+                    if calls.exists() and calls.read_text().splitlines() == ["prepare-optional"]:
                         break
                     time.sleep(0.01)
                 else:
@@ -1304,7 +1356,7 @@ class TerminalClipboardTests(CliTestCase):
                     proc.returncode, expected_rc, (proc.returncode, stderr)
                 )
                 self.assertFalse(stdout)
-                self.assertEqual(self.undo_calls(), ["prepare", "cancel"])
+                self.assertEqual(self.undo_calls(), ["prepare-optional", "cancel"])
             finally:
                 if proc.poll() is None:
                     os.killpg(proc.pid, signal.SIGKILL)

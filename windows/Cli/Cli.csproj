@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>md-clip</AssemblyName>
+    <ApplicationIcon>../App/md-clip.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Beide Programme teilen ein Verzeichnis. Die reine Konsolen-Runtime
+         würde sonst die WPF-Version von WindowsBase.dll mit einer Fassade ersetzen. -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+    <ProjectReference Include="../Core/Core.csproj" />
+  </ItemGroup>
+</Project>

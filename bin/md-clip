@@ -84,7 +84,7 @@ fi
 
 # ---------- Konstanten ----------
 
-VERSION="1.10.24"
+VERSION="1.11.0"
 
 # Pfade berechnen, damit das Skript egal von wo aus aufgerufen werden kann.
 # BASH_SOURCE[0] ist der Pfad zu DIESEM Skript (auch via Symlink).
@@ -162,6 +162,8 @@ ACTION=convert
 JSON=0
 REPLACE=0       # --replace: Ergebnis ins Clipboard schreiben statt stdout
 UNDO_TOKEN=""
+UNDO_MODE=""
+UNSECURED=0
 CONVERSION_OPTIONS=0
 PLAIN=0         # --plain: Plain-Text-Modus, kein Convert
 FROM="auto"     # --from: auto|html|rtf|plain
@@ -227,7 +229,11 @@ OPTIONS
       --tables MODUS   Komplexe Tabellen ablehnen oder beschriftet als Text
                        darstellen: reject|text (default: reject).
   -r, --replace        Markdown-Ergebnis zurück ins Clipboard schreiben
-                       (statt nach stdout); alle Formate für Undo sichern.
+                       (statt nach stdout); Undo nach Möglichkeit sichern.
+      --undo-mode MODUS  Nur für dieses Ersetzen: always (Standard), ask, safe.
+      --set-undo-mode MODUS  Dauerhaft speichern: always, ask oder safe.
+      --get-undo-mode  Gespeicherten Modus anzeigen.
+      --settings       Einstellungen öffnen (macOS).
       --undo           Letzte erfolgreiche Ersetzung einmalig zurücknehmen.
                        Gilt zehn Minuten und nur bis zum nächsten Kopieren.
   -p, --plain          Plain-Text-Modus: keine Konvertierung, nur Clipboard-
@@ -264,7 +270,7 @@ EXIT-CODES
   1  Quelle/Sicherung nicht lesbar oder Undo abgelaufen/Clipboard geändert
   2  Ungültige Argumente, Datei oder fehlende benötigte Dependency
   3  Konvertierung nicht darstellbar oder Ausgabe fehlgeschlagen
-  4  Vorschau abgebrochen
+  4  Vorschau oder Rückfrage abgebrochen
 
 BEISPIELE
   md-clip                     # nach stdout
@@ -342,6 +348,15 @@ show_version() {
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --undo) select_action undo ;;
+    --settings) select_action settings ;;
+    --get-undo-mode) select_action get-mode ;;
+    --undo-mode|--set-undo-mode)
+      if [ "$1" = --undo-mode ]; then CONVERSION_OPTIONS=1; else select_action set-mode; fi
+      shift
+      case "${1:-}" in
+        always|ask|safe) UNDO_MODE="$1" ;;
+        *) die 2 "Ungültiger Undo-Modus (always, ask oder safe erwartet)." ;;
+      esac ;;
     --stdin)
       CONVERSION_OPTIONS=1
       [ "$INPUT_MODE" = clipboard ] || die 2 "Nur eine Eingabequelle erlaubt."
@@ -412,6 +427,7 @@ done
 
 # ---------- Quellenwahl und Eingabevertrag ----------
 
+unset MD_CLIP_WIN_PERL_HEX
 export MD_CLIP_STRICT="$STRICT"
 export MD_CLIP_IMAGES="$IMAGES"
 export MD_CLIP_TABLES="$TABLES"
@@ -421,6 +437,13 @@ if [ "$ACTION" != convert ]; then
     die 2 "Die gewählte Aktion ist nicht mit Konvertierungsoptionen kombinierbar."
 fi
 case "$ACTION" in
+  get-mode) read_undo_mode || die 2 "Undo-Einstellung nicht lesbar."; exit 0 ;;
+  set-mode) save_undo_mode "$UNDO_MODE" || die 2 "Undo-Einstellung nicht gespeichert."; exit 0 ;;
+  settings)
+    [ "$PLATFORM" = macos ] || die 2 "Bitte --set-undo-mode always|ask|safe verwenden."
+    UNDO_MODE=$(read_undo_mode) || die 2 "Undo-Einstellung nicht lesbar."
+    choose_undo_mode "$UNDO_MODE" || die 2 "Einstellungen konnten nicht geöffnet oder gespeichert werden."
+    exit 0 ;;
   help) usage; exit 0 ;;
   version) show_version; exit 0 ;;
   updates)
@@ -438,6 +461,7 @@ case "$ACTION" in
     ;;
   doctor) doctor; exit 0 ;;
 esac
+[ -z "$UNDO_MODE" ] || [ "$REPLACE" -eq 1 ] || die 2 "--undo-mode benötigt --replace."
 [ "$PREVIEW" -eq 0 ] || [ "$REPLACE" -eq 1 ] || die 2 "--preview benötigt --replace."
 if [ "$NATIVE_PREVIEW" -eq 1 ]; then
   [ "$REPLACE" -eq 1 ] && [ "$PREVIEW" -eq 0 ] || die 2 "--preview-window benötigt --replace und ist nicht mit --preview kombinierbar."
@@ -504,7 +528,17 @@ trap 'handle_interrupt 130' INT
 trap 'handle_interrupt 143' TERM
 
 if [ "$REPLACE" -eq 1 ]; then
-  UNDO_TOKEN=$(clip_prepare_replace) || exit $?
+  if [ -z "$UNDO_MODE" ]; then
+    UNDO_MODE=$(read_undo_mode) || die 2 "Ungültige Undo-Einstellung. Bitte --set-undo-mode verwenden."
+  fi
+  if [ "$UNDO_MODE" = safe ]; then
+    UNDO_TOKEN=$(clip_prepare_replace) || exit $?
+  else
+    UNDO_TOKEN=$(clip_undo_command prepare-optional) || exit $?
+    case "$UNDO_TOKEN" in
+      unsecured:*) UNSECURED=1; UNDO_TOKEN=${UNDO_TOKEN#unsecured:} ;;
+    esac
+  fi
   case "$UNDO_TOKEN" in
     ""|*[!A-Za-z0-9-]*) die 3 "Undo-Helfer lieferte keine gültige Sicherung." ;;
   esac
@@ -632,6 +666,9 @@ if [ "$REPLACE" -eq 1 ]; then
 
   # Vorschau und Konvertierung ändern die gesicherte Clipboard-Generation nicht.
   # Ein neuer Kopiervorgang währenddessen verhindert später das Ersetzen.
+  if [ "$UNSECURED" -eq 1 ]; then
+    conversion_note "Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Rücknahme nicht möglich."
+  fi
   if [ "$PREVIEW" -eq 1 ]; then
     # Eingabe bleibt auf stdin nutzbar; die Entscheidung kommt separat vom TTY.
     [ -t 2 ] && ( : < /dev/tty ) 2>/dev/null || die 2 "Vorschau benötigt ein interaktives Terminal."
@@ -663,11 +700,19 @@ if [ "$REPLACE" -eq 1 ]; then
       *) die 3 "Native Vorschau konnte nicht abgeschlossen werden; Clipboard bleibt unverändert." ;;
     esac
   fi
+  if [ "$UNSECURED" -eq 1 ] && [ "$UNDO_MODE" = ask ]; then
+    confirm_unsecured || exit $?
+  fi
   clip_write_text < "$OUTPUT_FILE" || exit $?
   UNDO_TOKEN=""
   OUTPUT_CHARS=$(wc -m < "$OUTPUT_FILE" | tr -d '[:space:]')
-  log "md-clip: $RESULT; Clipboard ersetzt (${OUTPUT_CHARS} Zeichen). Undo: md-clip --undo (zehn Minuten)."
-  notify "$RESULT; im Clipboard."
+  if [ "$UNSECURED" -eq 1 ]; then
+    log "md-clip: $RESULT; Clipboard ersetzt (${OUTPUT_CHARS} Zeichen). Rücknahme nicht möglich."
+    notify "$RESULT; Rücknahme nicht möglich."
+  else
+    log "md-clip: $RESULT; Clipboard ersetzt (${OUTPUT_CHARS} Zeichen). Undo: md-clip --undo (zehn Minuten)."
+    notify "$RESULT; im Clipboard."
+  fi
 else
   run_io_command cat "$OUTPUT_FILE" || die 3 "stdout konnte nicht geschrieben werden."
   log "md-clip: $RESULT."

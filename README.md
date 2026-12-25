@@ -1,7 +1,7 @@
 # md-clip
 
 md-clip wandelt formatierten Text aus der Zwischenablage in Markdown um. Auf
-macOS gibt es eine App für Finder, Dock und Kurzbefehle. Die Kommandozeile läuft
+macOS und Windows 11 gibt es eine App mit Vorschau. Die Kommandozeile läuft
 auch unter Linux mit X11 oder Wayland und verarbeitet zusätzlich Dateien und
 stdin.
 
@@ -21,6 +21,18 @@ einmal täglich nach einem Update. Installiert wird nach Bestätigung. Mit
 `md-clip --check-updates` lässt sich die Suche sofort öffnen. Die aktualisierte App
 läuft beim nächsten Start. [Details zum App-Start und zur
 CLI-Einrichtung](docs/DISTRIBUTION.md#kommandozeile-aus-der-app)
+
+## Windows 11
+
+Das [Windows-Setup](docs/WINDOWS.md) installiert md-clip für das eigene
+Benutzerkonto. Es enthält die benötigten Laufzeitkomponenten. Im Startmenü
+stehen **Konvertieren**, **Vorschau**, **Rückgängig** und **Einstellungen**.
+Für die Kommandozeile beim Installieren die Option für den Benutzer-PATH
+auswählen und danach ein neues Terminal öffnen.
+
+```powershell
+.\install.ps1 -AddToPath
+```
 
 ## Kommandozeile aus dem Quelltext installieren
 
@@ -72,10 +84,29 @@ Zum Beispiel wird aus einem kopierten Absatz mit **Fettdruck** und einem
 Ein Absatz mit **Fettdruck** und einem [Link](https://example.com).
 ```
 
-`--replace` sichert die ursprünglichen Formate, bevor es schreibt. Undo gilt
-einmalig, höchstens zehn Minuten und bis zur nächsten Clipboard-Änderung.
-Kann md-clip die Daten nicht vollständig sichern, bricht es ab. Die
-Terminal-Vorschau übernimmt nach Eingabe von `ja`. [Undo-Vertrag und
+`--replace` versucht, alle ursprünglichen Formate zu sichern. **Wenn die
+Sicherung unvollständig bleibt, ersetzt md-clip den Inhalt standardmäßig
+trotzdem. Der aktuelle Inhalt der Zwischenablage kann dabei verloren gehen.**
+Dann weist md-clip auf die fehlende Rücknahme hin. Bei erfolgreicher Sicherung
+gilt Undo einmalig, höchstens zehn Minuten und bis zur nächsten Änderung.
+
+| Modus | Verhalten bei unvollständiger Sicherung |
+|---|---|
+| `always` (Standard) | Trotzdem ersetzen |
+| `ask` | Abbrechen, einmal ersetzen oder künftig immer ersetzen |
+| `safe` | Ersetzung abbrechen |
+
+```bash
+md-clip --settings                 # Einstellungen unter Windows und macOS
+md-clip --set-undo-mode ask        # dauerhaft für App und CLI
+md-clip --get-undo-mode            # gespeicherten Modus anzeigen
+md-clip --replace --undo-mode safe # nur für diesen Aufruf
+```
+
+In der Mac-Vorschau öffnet ⌘, die Einstellungen. Bei `ask` bricht die CLI
+ohne interaktives Terminal bei fehlender Sicherung mit Exit 4 ab. Leere oder
+fehlgeschlagene Konvertierungen und eine neue Kopie verhindern in jedem Modus
+das Ersetzen. Die Terminal-Vorschau übernimmt nach Eingabe von `ja`. [Undo-Vertrag und
 Plattformgrenzen](docs/CLIPBOARD-UNDO.md)
 
 ## Dateien und stdin
@@ -101,7 +132,7 @@ stdout enthält die Nutzdaten. Status und Diagnose gehen an stderr.
 | `1` | Quelle oder Sicherung nicht lesbar, Clipboard geändert oder Undo abgelaufen |
 | `2` | Ungültige Eingabe oder fehlende Abhängigkeit |
 | `3` | Konvertierung abgelehnt, verfügbarer Quellversuch fehlgeschlagen oder Schreiben gescheitert |
-| `4` | Vorschau abgebrochen |
+| `4` | Vorschau oder Rückfrage abgebrochen |
 | `130`, `143` | Durch INT bzw. TERM beendet. Bereits auf stdout ausgegebene Teilbytes verwerfen. |
 
 ## Quellen und Markdown-Optionen
@@ -145,6 +176,7 @@ Fenster zeigen. Beide Aufrufe funktionieren auch ohne eingerichteten CLI-Link:
 ```bash
 open -n -a "md-clip" --args --preview   # ab App-Version 1.10.0
 open -n -a "md-clip" --args --undo      # ab App-Version 1.9.0
+open -n -a "md-clip" --args --settings  # ab App-Version 1.11.0
 ```
 
 Bei älteren Versionen kann ein App-Start mit Argumenten sofort konvertieren.

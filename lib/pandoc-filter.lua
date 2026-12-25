@@ -1,5 +1,14 @@
 -- Pandocs Dokumentstruktur normalisieren und vor dem Markdown-Writer prüfen.
 local directory = PANDOC_SCRIPT_FILE:match('^(.*/)') or './'
+local perl, support_script = 'perl', directory .. 'conversion-support.pl'
+local executable = os.getenv('MD_CLIP_WIN_PERL_HEX')
+if executable and executable ~= '' then
+  -- Die Windows-CLI kopiert die Skripte unter ASCII-Namen ins Arbeitsverzeichnis.
+  -- Lua liest Umgebungswerte über die C-Laufzeit. Der Pfad zum Interpreter
+  -- kommt als Hex-UTF-8 an, auch außerhalb der aktiven Windows-Codepage.
+  perl = executable:gsub('..', function(byte) return string.char(tonumber(byte, 16)) end)
+  support_script = 'conversion-support.pl'
+end
 local flattened_cells = 0
 local strict = os.getenv('MD_CLIP_STRICT') == '1'
 local image_mode = os.getenv('MD_CLIP_IMAGES') or 'keep'
@@ -16,7 +25,7 @@ local function report(code, count)
   local path = os.getenv('MD_CLIP_RESULT_FILE')
   if path and path ~= '' then
     local message = 'Konvertierungsbericht konnte nicht geschrieben werden.'
-    local file = assert(io.open(path, 'a'), message)
+    local file = assert(io.open(path, 'ab'), message)
     assert(file:write(code, '\t', tostring(count), '\n'), message)
     assert(file:close(), message)
   end
@@ -299,7 +308,7 @@ local function finalize_document(doc)
     Str = text, Code = text, CodeBlock = text, Math = text,
     Image = visible, HorizontalRule = visible, Table = visible
   }
-  local verdict = pandoc.pipe('perl', { directory .. 'conversion-support.pl', 'visible' },
+  local verdict = pandoc.pipe(perl, { support_script, 'visible' },
     table.concat(content, '\n'))
   if verdict ~= 'yes' then
     reject('empty-document', 'Dokument enthält keinen sichtbaren Inhalt.')

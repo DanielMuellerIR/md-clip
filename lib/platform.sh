@@ -303,3 +303,83 @@ is_mso_html() {
     for (1 .. 10) { exit 1 unless $html =~ /mso-/g; }
   ' < "$1"
 }
+
+# Nur die Präferenz liegt auf der Platte, nie der Inhalt der Sicherung.
+undo_mode_path() {
+  if [ "$PLATFORM" = macos ]; then
+    printf '%s/Library/Application Support/md-clip/undo-mode\n' "${HOME:?}"
+  else
+    printf '%s/md-clip/undo-mode\n' "${XDG_CONFIG_HOME:-${HOME:?}/.config}"
+  fi
+}
+
+read_undo_mode() {
+  local path value
+  path=$(undo_mode_path) || return 2
+  if [ ! -e "$path" ]; then printf 'always\n'; return; fi
+  [ -f "$path" ] && value=$(cat "$path") || return 2
+  case "$value" in
+    always|ask|safe) printf '%s\n' "$value" ;;
+    *) return 2 ;;
+  esac
+}
+
+save_undo_mode() (
+  local path tmp
+  umask 077
+  path=$(undo_mode_path) || exit 2
+  mkdir -p "${path%/*}" && [ ! -d "$path" ] || exit 2
+  tmp=$(mktemp "$path.XXXXXX") || exit 2
+  trap 'rm -f "$tmp"' EXIT
+  printf '%s\n' "$1" > "$tmp" && mv -f "$tmp" "$path"
+)
+
+choose_undo_mode() {
+  local choice
+  choice=$(osascript - "$1" <<'APPLESCRIPT'
+on run argv
+    set modes to {"always", "ask", "safe"}
+    set titles to {"Immer konvertieren", "Nachfragen", "Sicherer Modus"}
+    repeat with idx from 1 to 3
+        if item idx of modes is item 1 of argv then set currentMode to item idx of titles
+    end repeat
+    set picked to choose from list titles with title "md-clip – Einstellungen" with prompt "Wenn die Zwischenablage nicht vollständig gesichert werden kann:" default items {currentMode} OK button name "Speichern" cancel button name "Abbrechen"
+    if picked is false then return "cancel"
+    repeat with idx from 1 to 3
+        if item idx of titles is item 1 of picked then return item idx of modes
+    end repeat
+end run
+APPLESCRIPT
+  ) || return 2
+  case "$choice" in
+    always|ask|safe) save_undo_mode "$choice" ;;
+    cancel) return 0 ;;
+    *) return 2 ;;
+  esac
+}
+
+confirm_unsecured() {
+  local answer warning
+  warning="Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Trotzdem ersetzen?"
+  if [ "$PLATFORM" = macos ] && { [ "${MD_CLIP_GUI:-}" = 1 ] || [ "$NATIVE_PREVIEW" -eq 1 ]; }; then
+    answer=$(osascript - "$warning" 2>/dev/null <<'APPLESCRIPT'
+on run argv
+    return button returned of (display dialog (item 1 of argv) with title "md-clip – Rücknahme nicht möglich" buttons {"Abbrechen", "Einmal ja", "Immer ja"} default button 1 cancel button 1 with icon caution)
+end run
+APPLESCRIPT
+    ) || return 4
+  else
+    # Kein Wechsel zu /dev/tty bei umgeleiteter CLI, etwa aus einem Skript.
+    if [ ! -t 0 ] || [ ! -t 2 ] || ! ( : < /dev/tty ) 2>/dev/null; then
+      err "Rücknahme nicht möglich. Für eine Ersetzung ohne Nachfrage --undo-mode always angeben."
+      return 4
+    fi
+    printf '%s\n[einmal/immer/Abbrechen] ' "$warning" >&2
+    IFS= read -r answer </dev/tty || return 4
+  fi
+  case "$answer" in
+    'Einmal ja'|einmal) return 0 ;;
+    'Immer ja'|immer) save_undo_mode always || { err "Einstellung konnte nicht gespeichert werden."; return 2; } ;;
+    *) return 4 ;;
+  esac
+}

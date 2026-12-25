@@ -1,0 +1,21 @@
+md-clip steht unter der MIT-Lizenz (md-clip-LICENSE.txt).
+
+Pandoc 3.9.0.2
+Unverändertes x64-Binary unter der GNU General Public License.
+Lizenz und Hinweise: pandoc/COPYING.rtf und pandoc/COPYRIGHT.txt.
+Quellcode: https://github.com/jgm/pandoc/tree/3.9.0.2
+Das schriftliche Angebot zum vollständigen Quellcode gilt für mindestens
+drei Jahre ab Verteilung. Kontakt: https://github.com/DanielMuellerIR/md-clip/issues
+
+Strawberry Perl 5.42.2.1 Portable
+Der private x64-Laufzeitausschnitt enthält den Perl-Interpreter, Kernmodule
+und bei Bedarf GCC-Laufzeitbibliotheken. Die mitgelieferten Komponenten sind
+unverändert. Lizenztexte und Hinweise stehen in strawberry-perl/.
+Build-Rezept und Patches:
+https://github.com/StrawberryPerl/Perl-Dist-Strawberry/tree/SP_54221_64bit
+Perl 5.42.2: https://www.cpan.org/src/5.0/perl-5.42.2.tar.gz
+Externe Bibliotheken: https://github.com/StrawberryPerl/build-extlibs/releases/tag/gcc13.2_ucrt_posix
+
+.NET Desktop Runtime und .NET Runtime
+Die Hinweise und Lizenzen der eingebetteten .NET-Redistributables stehen
+in LICENSE.txt und THIRD-PARTY-NOTICES.txt neben den md-clip-Programmen.

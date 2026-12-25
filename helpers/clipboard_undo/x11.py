@@ -11,7 +11,7 @@ from typing import ClassVar, Dict, Optional
 
 from .common import (
     IO_CHUNK, MAX_BYTES, MAX_TRANSFERS, MAX_TYPES, POLL_INTERVAL, READ_TIMEOUT,
-    TOTAL_TIMEOUT, UndoError, deadline_wait,
+    TOTAL_TIMEOUT, SnapshotUnavailable, UndoError, deadline_wait,
 )
 
 UL = C.c_ulong
@@ -270,8 +270,10 @@ class X11:
         status = self.x.XGetWindowProperty(self.display, window, prop, 0, (limit + 3) // 4,
                                           int(delete), ANY_PROPERTY_TYPE, C.byref(typ), C.byref(fmt), C.byref(count), C.byref(after), C.byref(ptr))
         try:
-            if status or after.value or fmt.value not in (8, 16, 32) or count.value * (fmt.value // 8) > limit:
+            if status:
                 raise UndoError("X11-Format ist nicht vollständig lesbar oder zu groß.")
+            if after.value or fmt.value not in (8, 16, 32) or count.value * (fmt.value // 8) > limit:
+                raise SnapshotUnavailable("X11-Format ist nicht vollständig lesbar oder zu groß.")
             if fmt.value == 32:
                 words = C.cast(ptr, C.POINTER(UL))
                 data = array.array("I", (words[index] & WIRE_WORD_MASK for index in range(count.value))).tobytes()
@@ -310,7 +312,8 @@ class X11:
         try:
             return self._convert_property(target, deadline, limit)
         except UndoError as error:
-            raise UndoError("{} (X11-Typ {}, {}).".format(str(error).rstrip("."), target, self.read_phase), error.code)
+            message = "{} (X11-Typ {}, {}).".format(str(error).rstrip("."), target, self.read_phase)
+            raise type(error)(message, error.code, error.reason) from error
         finally:
             self.x.XDestroyWindow(self.display, self.read_window)
             self.read_window = 0
@@ -319,34 +322,34 @@ class X11:
 
     def _convert_property(self, target: int, deadline: float, limit: int) -> X11Format:
         if time.monotonic() >= deadline:
-            raise UndoError("Zeitlimit beim Lesen des Clipboards erreicht.")
+            raise SnapshotUnavailable("Zeitlimit beim Lesen des Clipboards erreicht.")
         self.selection_events.clear()
         self.x.XDeleteProperty(self.display, self.read_window, self.property_atom)
         self.x.XConvertSelection(self.display, self.clipboard, target, self.property_atom, self.read_window, CURRENT_TIME)
         self.x.XFlush(self.display)
         while not self.selection_events:
             if time.monotonic() >= deadline:
-                raise UndoError("Zeitlimit beim Lesen des Clipboards erreicht.")
+                raise SnapshotUnavailable("Zeitlimit beim Lesen des Clipboards erreicht.")
             self.pump()
             # XFlush am Ende von pump kann Antworten bereits in Xlib puffern.
             # Dann ist der Socket leer, obwohl die nächste Antwort bereitliegt.
             if not self.selection_events and not self.x.XPending(self.display):
-                deadline_wait(self.fileno(), deadline)
+                deadline_wait(self.fileno(), deadline, SnapshotUnavailable)
         event = self.selection_events.pop(0)
         if event.target != target or not event.property:
-            raise UndoError("Ein angebotenes X11-Format ist nicht lesbar.")
+            raise SnapshotUnavailable("Ein angebotenes X11-Format ist nicht lesbar.")
         value = self.get(self.read_window, self.property_atom, limit=limit)
         if value.atom != self.incr:
             self.x.XDeleteProperty(self.display, self.read_window, self.property_atom)
             if time.monotonic() >= deadline:
-                raise UndoError("Zeitlimit beim Lesen des Clipboards erreicht.")
+                raise SnapshotUnavailable("Zeitlimit beim Lesen des Clipboards erreicht.")
             return value
         # xclip kündigt INCR ohne Längenwort an; die Stream-Grenze bleibt strikt.
         if value.bits != 32 or len(value.data) not in (0, 4):
-            raise UndoError("X11-INCR-Ankündigung ist ungültig (Format {}, {} Bytes).".format(value.bits, len(value.data)))
+            raise SnapshotUnavailable("X11-INCR-Ankündigung ist ungültig (Format {}, {} Bytes).".format(value.bits, len(value.data)))
         announced = struct.unpack("=I", value.data)[0] if value.data else 0
         if announced > limit:
-            raise UndoError(f"X11-INCR überschreitet die Sicherungsgrenze ({announced} > {limit} Bytes).")
+            raise SnapshotUnavailable(f"X11-INCR überschreitet die Sicherungsgrenze ({announced} > {limit} Bytes).")
         self.x.XDeleteProperty(self.display, self.read_window, self.property_atom)
         self.x.XFlush(self.display)
         parts: list[bytes] = []
@@ -360,18 +363,18 @@ class X11:
                     break
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    raise UndoError("Zeitlimit beim Lesen des Clipboards erreicht.")
+                    raise SnapshotUnavailable("Zeitlimit beim Lesen des Clipboards erreicht.")
                 select.select([self.fileno()], [], [], min(remaining, POLL_INTERVAL))
             chunk = self.get(self.read_window, self.property_atom, delete=True, limit=limit - total)
             if result_type is None:
                 result_type, result_fmt = chunk.atom, chunk.bits
             if (chunk.atom, chunk.bits) != (result_type, result_fmt):
-                raise UndoError("X11-INCR änderte sein Datenformat.")
+                raise SnapshotUnavailable("X11-INCR änderte sein Datenformat.")
             if time.monotonic() >= deadline:
-                raise UndoError("Zeitlimit beim Lesen des Clipboards erreicht.")
+                raise SnapshotUnavailable("Zeitlimit beim Lesen des Clipboards erreicht.")
             if not chunk.data:
                 if total < announced:
-                    raise UndoError(f"X11-INCR ist unvollständig ({total} von mindestens {announced} Bytes).")
+                    raise SnapshotUnavailable(f"X11-INCR ist unvollständig ({total} von mindestens {announced} Bytes).")
                 return X11Format(chunk.atom, chunk.bits, b"".join(parts))
             total += len(chunk.data)
             self.read_phase = "INCR-Daten, {} Bytes gelesen".format(total)
@@ -384,20 +387,20 @@ class X11:
             return stamp, {}
         if stamp.owner == self.window:
             if len(self.data) > MAX_TYPES or sum(len(value.data) for value in self.data.values()) > MAX_BYTES:
-                raise UndoError("Clipboard überschreitet die Sicherungsgrenze von 64 MiB.")
+                raise SnapshotUnavailable("Clipboard überschreitet die Sicherungsgrenze von 64 MiB.")
             return stamp, dict(self.data)
         start = time.monotonic()
         value = self._convert(self.targets, start + READ_TIMEOUT, (MAX_TYPES + 16) * 4)
         if value.atom != self.atom_type or value.bits != 32 or len(value.data) % 4:
-            raise UndoError("X11-TARGETS ist nicht vollständig lesbar.")
+            raise SnapshotUnavailable("X11-TARGETS ist nicht vollständig lesbar.")
         targets = list(dict.fromkeys(unpack_words(value.data)))
         protocol = {self.targets, self.timestamp, self.multiple, self.incr, self.atom("SAVE_TARGETS")}
         forbidden = {self.atom(name) for name in ("DELETE", "INSERT_SELECTION", "INSERT_PROPERTY")}
         if forbidden.intersection(targets) or len(targets) > MAX_TYPES + len(protocol):
-            raise UndoError("X11-Clipboard bietet nicht sicher wiederherstellbare Formate an.")
+            raise SnapshotUnavailable("X11-Clipboard bietet nicht sicher wiederherstellbare Formate an.")
         targets = [target for target in targets if target not in protocol]
         if len(targets) > MAX_TYPES or not targets or 0 in targets:
-            raise UndoError("X11-Clipboard-Formatangebot ist unvollständig oder zu groß.")
+            raise SnapshotUnavailable("X11-Clipboard-Formatangebot ist unvollständig oder zu groß.")
         result, total = {}, 0
         for target in targets:
             if self.stamp() != stamp:

@@ -16,7 +16,7 @@ cat > "$TEST_ROOT/runtime/clipboard-undo" <<'SH'
 #!/bin/sh
 case "$1" in
   available|cancel) exit 0 ;;
-  prepare) printf 'mock-token\n' ;;
+  prepare|prepare-optional) printf 'mock-token\n' ;;
   replace) exec /bin/cat > "$MD_CLIP_TEST_OUTPUT" ;;
   *) exit 2 ;;
 esac

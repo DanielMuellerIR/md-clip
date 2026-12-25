@@ -3,6 +3,9 @@
 use strict;
 use warnings;
 
+binmode(STDIN, ':raw');
+binmode(STDOUT, ':raw');
+
 my $base_list_marker = qr/(?:[-*+]|\d{1,9}[.)])/;
 # Nur `1.`/`1)` kann aus einem laufenden Absatz heraus einen neuen
 # geordneten Listenblock beginnen. Weitere Zahlen sind erst dann

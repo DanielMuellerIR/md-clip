@@ -28,3 +28,9 @@ wrappers/md-clip.app/
 
 # Lokale Versuche.
 spike/
+
+# .NET-Zwischenergebnisse.
+/windows/**/obj/
+/windows/**/bin/
+/tests/windows/**/obj/
+/tests/windows/**/bin/

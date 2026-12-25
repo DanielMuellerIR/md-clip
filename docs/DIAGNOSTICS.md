@@ -50,6 +50,12 @@ Größenlimits oder die spätere Stabilität eines Clipboard-Eigentümers.
 Werkzeugversionen sind auf eine kurze Zeile begrenzt und JSON-maskiert. Es werden
 keine Dokumenttitel, URLs, Clipboard-Texte oder Sitzungsinhalte ausgegeben.
 
+Unter Windows meldet Doctor `backend: windows`. Er prüft die interaktive
+Sitzung, die mitgelieferten Programme und eine lokale Tabellenkonvertierung.
+`windows-session-missing` bedeutet, dass keine interaktive Sitzung erkannt
+wurde. `preview-helper-missing` bezeichnet eine fehlende Windows-App. Das
+Vorhandensein des Helfers verspricht keine Sicherbarkeit des aktuellen Inhalts.
+
 ## Kennungen
 
 | Kennung | Ursache / nächster Schritt |

@@ -1,0 +1,80 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+
+namespace MdClip;
+
+internal static class Updater
+{
+    private static bool Configured => File.Exists(Path.Combine(AppContext.BaseDirectory, "update-url.txt"))
+        && File.Exists(Path.Combine(AppContext.BaseDirectory, "update-public.pem"));
+
+    public static void Schedule()
+    {
+        if (!Configured) return;
+        try
+        {
+            // Die erste Instanz beansprucht das Zeitfenster vor dem Netzwerkzugriff.
+            Directory.CreateDirectory(Preferences.DirectoryPath);
+            var path = Path.Combine(Preferences.DirectoryPath, "last-update-check");
+            using var stamp = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            DateTime now = DateTime.UtcNow;
+            if (stamp.Length > 0 && File.GetLastWriteTimeUtc(path) is var last && last <= now &&
+                now - last < TimeSpan.FromHours(24)) return;
+            stamp.WriteByte(1);
+            using var helper = Workflow.LaunchApp("--internal-background");
+        }
+        catch (Exception) { /* Eine fehlgeschlagene stille Suche ändert das Konvertierungsergebnis nicht. */ }
+    }
+
+    public static int Run(bool silent)
+    {
+        if (!Configured)
+        {
+            if (!silent) MessageBox.Show("Für diese Installation ist keine signierte Updatequelle eingerichtet.", "md-clip");
+            return 2;
+        }
+        using var mutex = new Mutex(false, @"Local\md-clip-update");
+        try { if (!mutex.WaitOne(0)) return 0; } catch (AbandonedMutexException) { }
+        try
+        {
+            CleanDownloads();
+            var feed = new UpdateFeed(AppContext.BaseDirectory);
+            var update = feed.Check(new Version(Workflow.Version)).GetAwaiter().GetResult();
+            if (update == null)
+            {
+                if (!silent) MessageBox.Show("md-clip ist aktuell.", "md-clip");
+                return 0;
+            }
+            if (MessageBox.Show($"md-clip {update.Version} herunterladen und installieren?\n\n" +
+                    "Die App wird danach nicht automatisch gestartet. Eine noch mögliche Rücknahme kann verfallen.",
+                    "md-clip – Update", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                    MessageBoxResult.No) != MessageBoxResult.Yes) return 4;
+            string folder = Path.Combine(Preferences.DirectoryPath, "Updates", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            string setup = feed.Download(update, folder).GetAwaiter().GetResult();
+            using var installer = Process.Start(new ProcessStartInfo(setup) { UseShellExecute = false, WorkingDirectory = folder });
+            return installer == null ? 3 : 0;
+        }
+        catch (Exception)
+        {
+            if (!silent) MessageBox.Show("Das Update konnte nicht abgerufen oder verifiziert werden.", "md-clip",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return 3;
+        }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    private static void CleanDownloads()
+    {
+        string root = Path.Combine(Preferences.DirectoryPath, "Updates");
+        if (!Directory.Exists(root)) return;
+        foreach (var dir in new DirectoryInfo(root).EnumerateDirectories())
+        {
+            if (!Guid.TryParseExact(dir.Name, "N", out _) || dir.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                || dir.LastWriteTimeUtc > DateTime.UtcNow.AddDays(-1)) continue;
+            foreach (var old in dir.EnumerateFiles("md-clip-*-setup.exe")) old.Delete();
+            if (!dir.EnumerateFileSystemInfos().Any()) dir.Delete();
+        }
+    }
+}

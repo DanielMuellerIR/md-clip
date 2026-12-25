@@ -24,7 +24,7 @@ HELPER = ROOT / "helpers" / "clipboard-undo-linux.py"
 sys.path.insert(0, str(HELPER.parent))
 
 from clipboard_undo import backends, cli, daemon, wayland, x11
-from clipboard_undo.common import UndoError
+from clipboard_undo.common import SnapshotUnavailable, UndoError
 from clipboard_undo.state import State
 from clipboard_undo.wayland import Wayland
 from clipboard_undo.x11 import X11, X11Format, X11Stamp
@@ -198,6 +198,67 @@ class StateTests(unittest.TestCase):
         self.state.command("undo")
         self.assertEqual(original, self.clip.data)
 
+    def test_optional_prepare_saves_complete_snapshot(self):
+        for original in ({}, self.clip.data.copy()):
+            with self.subTest(original=original):
+                self.clip.data = original.copy()
+                token = self.state.command("prepare-optional")
+                self.assertRegex(token, r"^[0-9a-f]{64}$")
+                self.state.command("replace", token, b"Markdown")
+                self.state.command("undo")
+                self.assertEqual(original, self.clip.data)
+
+    def test_optional_prepare_replaces_without_undo_only_after_snapshot_failure(self):
+        self.replace()
+        with patch.object(self.clip, "capture", side_effect=SnapshotUnavailable("Nicht lesbar")):
+            with self.assertRaises(SnapshotUnavailable):
+                self.state.command("prepare")
+            result = self.state.command("prepare-optional")
+            self.assertRegex(result, r"^unsecured:[0-9a-f]{64}$")
+            token = result.split(":")[1]
+            self.assertEqual({"version": 1, "undo_available": True, "pending_valid": True},
+                             json.loads(self.state.command("status", token)))
+            with self.assertRaisesRegex(UndoError, "bereits vorbereitet"):
+                self.state.command("prepare-optional")
+            self.state.command("cancel", token)
+            self.assertFalse(json.loads(self.state.command("status", token))["pending_valid"])
+            result = self.state.command("prepare-optional")
+        self.state.command("replace", result.split(":")[1], b"Markdown ohne Undo")
+        self.assertEqual({"text": b"Markdown ohne Undo"}, self.clip.data)
+        self.assertFalse(json.loads(self.state.command("status"))["undo_available"])
+        with self.assertRaises(UndoError):
+            self.state.command("undo")
+
+    def test_optional_prepare_rejects_clipboard_change_after_snapshot_failure(self):
+        def capture():
+            self.clip.epoch += 1
+            raise SnapshotUnavailable("Nicht lesbar")
+
+        with patch.object(self.clip, "capture", side_effect=capture):
+            with self.assertRaisesRegex(UndoError, "während der Sicherung geändert"):
+                self.state.command("prepare-optional")
+        self.assertIsNone(self.state.pending)
+
+    def test_optional_prepare_rejects_session_and_service_errors(self):
+        failure = UndoError("Sitzungsverbindung gestört.", 2)
+        with patch.object(self.clip, "capture", side_effect=failure):
+            with self.assertRaisesRegex(UndoError, "Sitzungsverbindung gestört"):
+                self.state.command("prepare-optional")
+        with patch.object(self.clip, "capture", side_effect=SnapshotUnavailable("Nicht lesbar")), \
+             patch.object(self.clip, "stamp", side_effect=[self.clip.epoch, failure]):
+            with self.assertRaisesRegex(UndoError, "Sitzungsverbindung gestört"):
+                self.state.command("prepare-optional")
+        self.assertIsNone(self.state.pending)
+
+    def test_optional_token_rejects_clipboard_change_before_replace(self):
+        with patch.object(self.clip, "capture", side_effect=SnapshotUnavailable("Nicht lesbar")):
+            token = self.state.command("prepare-optional").split(":")[1]
+        self.clip.epoch += 1
+        self.assertFalse(json.loads(self.state.command("status", token))["pending_valid"])
+        with self.assertRaises(UndoError):
+            self.state.command("replace", token, b"Markdown")
+        self.assertEqual(0, self.clip.writes)
+
     def test_cancel_preserves_prior_undo(self):
         original = self.clip.data.copy()
         self.replace()
@@ -312,6 +373,19 @@ class ResourceLifetimeTests(unittest.TestCase):
              patch.object(cli.subprocess, 'Popen', side_effect=[first, Mock()]) as start:
             self.assertEqual(cli.client('helper.py', 'prepare'), 'new-token')
         self.assertEqual(start.call_count, 2)
+
+    def test_optional_prepare_starts_daemon_and_returns_token(self):
+        connection = MagicMock()
+        connection.recv.return_value = b'{"code":0,"result":"unsecured:token"}\n'
+        with patch.object(cli, "private_directory", return_value=("/synthetic", -1)), \
+             patch.object(cli.os, "close"), patch.object(cli.time, "sleep"), \
+             patch.object(cli, "connect", side_effect=[FileNotFoundError, connection]), \
+             patch.object(cli.subprocess, "Popen") as start:
+            self.assertEqual("unsecured:token", cli.client("helper.py", "prepare-optional"))
+        start.assert_called_once()
+        raw = connection.sendall.call_args.args[0]
+        self.assertEqual({"command": "prepare-optional", "token": "", "size": 0},
+                         json.loads(raw[daemon.REQUEST_LENGTH.size:]))
 
     def test_prepare_reports_failed_daemon_without_waiting_for_startup_deadline(self):
         process = Mock()
@@ -463,7 +537,7 @@ class NativeRepresentationTests(unittest.TestCase):
                 clip.pump = Mock()
                 clip.property_ready = Mock(return_value=True)
                 if announced == 6:
-                    with self.assertRaisesRegex(UndoError, "unvollständig"):
+                    with self.assertRaisesRegex(SnapshotUnavailable, "unvollständig"):
                         clip._convert_property(target, time.monotonic() + 1, 100)
                 else:
                     self.assertEqual(X11Format(target, 8, b"abcde"),
@@ -830,6 +904,21 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(1, prepare.returncode, stderr.decode())
         self.assertEqual(b"", stdout)
         self.run_helper("undo", expected=1)
+
+    def test_optional_prepare_after_capture_timeout(self):
+        self.source_command("delay")
+        result = self.run_helper("prepare-optional")
+        self.assertRegex(result, r"^unsecured:[0-9a-f]{64}$")
+        token = result.split(":")[1]
+        self.assertTrue(json.loads(self.run_helper("status", token))["pending_valid"])
+        self.run_helper("replace", token, b"Markdown ohne Undo")
+        self.assertFalse(json.loads(self.run_helper("status"))["undo_available"])
+        self.run_helper("undo", expected=1)
+        clip = backends.backend()
+        try:
+            self.assertEqual(clip.text(b"Markdown ohne Undo"), self.read_clipboard())
+        finally:
+            clip.close()
 
     def test_oversize_capture_rejected(self):
         self.source_command("oversize")

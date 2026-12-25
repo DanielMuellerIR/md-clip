@@ -153,8 +153,52 @@ private final class PreviewSelfTest: NSObject, NSApplicationDelegate {
             NSWorkspace.shared.frontmostApplication?.processIdentifier == front,
             "Hintergrundtest hat Fokus übernommen")
     }
+    private func testSettings() {
+        let layouts = [
+            ("Source/helpers/md-clip-preview", "Source/bin/md-clip"),
+            ("md-clip.app/Contents/MacOS/md-clip-preview", "md-clip.app/Contents/Resources/bin/md-clip"),
+        ]
+        for (executable, cli) in layouts {
+            let executableURL = directory.appendingPathComponent(executable)
+            let cliURL = directory.appendingPathComponent(cli)
+            let marker = cliURL.appendingPathExtension("called")
+            try! FileManager.default.createDirectory(
+                at: cliURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let script = """
+                #!/bin/sh
+                printf '%s\\n' "$@" > "$0.called.tmp"
+                exec /bin/mv "$0.called.tmp" "$0.called"
+                """
+            try! script.write(to: cliURL, atomically: true, encoding: .utf8)
+            try! FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cliURL.path)
+
+            var result: PreviewAction?
+            let view = PreviewController(
+                text: "Markdown", notes: "", background: true,
+                settingsCLI: previewSettingsCLI(for: executableURL)
+            ) { result = $0 }
+            view.update(.success(UndoStatus(version: 1, undo_available: true, pending_valid: true)))
+            NSApp.mainMenu!.update()
+            let item = NSApp.mainMenu!.items.first?.submenu?.items.first
+            precondition(item?.title == "Einstellungen…" && item?.keyEquivalentModifierMask == .command)
+            deliverInput(PreviewInput(id: 1, code: 43, characters: ",", command: true), to: view)
+            let deadline = Date().addingTimeInterval(3)
+            while !FileManager.default.fileExists(atPath: marker.path) && Date() < deadline {
+                _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
+            }
+            precondition(
+                (try? String(contentsOf: marker, encoding: .utf8)) == "--settings\n",
+                "Cmd+, did not launch the CLI at \(cli)")
+            precondition(result == nil && view.window.isVisible && view.textView.string == "Markdown")
+            precondition(view.acceptButton.isEnabled && view.undoButton.isEnabled)
+            precondition(NSWorkspace.shared.frontmostApplication?.processIdentifier == front)
+            view.window.orderOut(nil)
+        }
+    }
+
     private func run() {
         try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        testSettings()
         let text =
             "# Vorschau mit Unicode ☀\n\n- Ein Listenpunkt\n- Noch ein Punkt\n\n```sh\nprintf '%s' \\\n  '\\# unverändert'\n```\n\n[Beispiellink](https://example.invalid/)\n"
         let notes =

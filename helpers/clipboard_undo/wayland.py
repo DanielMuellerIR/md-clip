@@ -12,7 +12,7 @@ from typing import Dict, Optional
 
 from .common import (
     IO_CHUNK, MAX_BYTES, MAX_TRANSFERS, MAX_TYPES, POLL_INTERVAL, READ_TIMEOUT,
-    TOTAL_TIMEOUT, UndoError, deadline_wait,
+    TOTAL_TIMEOUT, SnapshotUnavailable, UndoError, deadline_wait,
 )
 
 DISPLAY_ID = 1
@@ -339,7 +339,7 @@ class Wayland:
         offer = self.selection
         names = list(self.offers.get(offer, []))
         if len(names) > MAX_TYPES or (offer and not names):
-            raise UndoError("Clipboard-Formatangebot ist unvollständig oder zu groß.")
+            raise SnapshotUnavailable("Clipboard-Formatangebot ist unvollständig oder zu groß.")
         result, total = {}, 0
         deadline = time.monotonic() + TOTAL_TIMEOUT
         for name in names:
@@ -357,7 +357,7 @@ class Wayland:
                 while True:
                     remaining = item_deadline - time.monotonic()
                     if remaining <= 0:
-                        raise UndoError("Clipboard-Format antwortet nicht rechtzeitig.")
+                        raise SnapshotUnavailable("Clipboard-Format antwortet nicht rechtzeitig.")
                     ready = select.select(
                         [read_fd, self.sock], self.write_fds(), [], min(remaining, POLL_INTERVAL),
                     )[0]
@@ -372,7 +372,7 @@ class Wayland:
                             break
                         total += len(part)
                         if total > MAX_BYTES:
-                            raise UndoError("Clipboard überschreitet die Sicherungsgrenze von 64 MiB.")
+                            raise SnapshotUnavailable("Clipboard überschreitet die Sicherungsgrenze von 64 MiB.")
                         parts.append(part)
             finally:
                 os.close(read_fd)

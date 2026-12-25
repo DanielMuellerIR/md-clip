@@ -172,8 +172,8 @@ def serve_requests(server: socket.socket, clipboard: Clipboard[Stamp, Snapshot])
                     running, result = False, ""
                 else:
                     result = state.command(request.name, request.token, request.payload)
-                    if request.name == "prepare":
-                        prepared_token = result
+                    if request.name in ("prepare", "prepare-optional") and state.pending is not None:
+                        prepared_token = state.pending.token
                 response = {"code": 0, "result": result}
             except UndoError as error:
                 response = {"code": error.code, "error": str(error)}

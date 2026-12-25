@@ -1,0 +1,145 @@
+using System.Text;
+
+namespace MdClip;
+
+public sealed record ConversionResult(byte[] Bytes, string Source, string Notes);
+
+public static class Conversion
+{
+    public static ConversionResult Run(byte[]? html, byte[]? rtf, byte[]? plain, string from,
+        string to, string images, string tables, bool strict, bool verbose, Action<string> log)
+    {
+        var notes = new List<string>();
+        var order = from == "auto" ? new[] { "html", "rtf", "plain" } : new[] { from };
+        if (from == "auto" && html is { Length: > 0 } && IsWordHtml(html))
+        {
+            order = ["rtf", "html", "plain"];
+            Verbose("Microsoft Word: Reihenfolge RTF → HTML → Klartext");
+        }
+
+        bool hadSource = false;
+        bool failedRich = false;
+        foreach (string source in order)
+        {
+            byte[]? input = source switch
+            {
+                "html" => html,
+                "rtf" => rtf,
+                "plain" => plain,
+                _ => throw new ClipException(2, "Ungültiges Eingabeformat."),
+            };
+            if (input is null || input.Length == 0)
+            {
+                if (from == "auto")
+                    continue;
+                string reason = input is null ? "konnte nicht gelesen werden" : "ist leer";
+                throw new ClipException(1, $"Quelle {source} {reason}.");
+            }
+
+            hadSource = true;
+            if (source == "plain")
+            {
+                if (strict && failedRich)
+                    throw new ClipException(3,
+                        "Strenger Modus: Rich Text konnte nicht übernommen werden; Rückfall auf Klartext abgelehnt.");
+                return Success(input, source, null);
+            }
+
+            var attempt = ConversionPipeline.Run(input, source, to, images, tables, strict);
+            Verbose(source == "html" ? "Pfad: HTML → pandoc" : "Pfad: RTF → HTML → pandoc");
+            if (attempt.Bytes is { } output)
+            {
+                LogToolDiagnostic(attempt.Diagnostic);
+                return Success(output, source, attempt.Report);
+            }
+
+            string failure = attempt.Report.FailureReason(strict, attempt.ExitCode);
+            if (from != "auto")
+            {
+                if (attempt.Report.Reason is not null || attempt.Report.HasSimplifications)
+                {
+                    LogToolDiagnostic(attempt.Diagnostic);
+                    throw new ClipException(attempt.ExitCode,
+                        $"Konvertierung von {Label(source)} abgelehnt: {failure}.");
+                }
+                string detail = attempt.Diagnostic.Length > 0 ? $"\n{attempt.Diagnostic}" : "";
+                throw new ClipException(attempt.ExitCode, $"Konvertierung von {source} fehlgeschlagen.{detail}");
+            }
+            failedRich = true;
+            Note($"md-clip: {Label(source)} übersprungen: {failure}.");
+            Verbose($"Quelle {source} nicht konvertierbar (Exit {attempt.ExitCode}); nächste Quelle");
+            LogToolDiagnostic(attempt.Diagnostic);
+        }
+        throw new ClipException(hadSource ? 3 : 1, "Keine Quelle liefert Inhalt; Clipboard bleibt unverändert.");
+
+        void Note(string message)
+        {
+            notes.Add(message);
+            log(message);
+        }
+
+        void Verbose(string message)
+        {
+            if (verbose)
+                log($"[md-clip] {message}");
+        }
+
+        void LogToolDiagnostic(string diagnostic)
+        {
+            if (verbose && diagnostic.Length > 0)
+                log(diagnostic);
+        }
+
+        ConversionResult Success(byte[] bytes, string source, ConversionReport? report)
+        {
+            Verbose($"Quelle: {source}");
+            if (failedRich)
+                Note($"md-clip: Rückfall: {Label(source)} verwendet.");
+            if (report is not null)
+            {
+                foreach (string note in report.Notes())
+                    Note(note);
+            }
+            return new ConversionResult(bytes, source, string.Join("\n", notes));
+        }
+    }
+
+    public static bool Probe()
+    {
+        byte[] html = "<table><tr><th>A</th></tr><tr><td>x<br>y</td></tr></table>"u8.ToArray();
+        try
+        {
+            var result = ConversionPipeline.Run(html, "html", "gfm", "keep", "reject", false);
+            return result.Bytes is not null && result.Report.HasSimplifications;
+        }
+        catch (ClipException)
+        {
+            return false;
+        }
+    }
+
+    private static string Label(string source) => source switch
+    {
+        "html" => "HTML",
+        "rtf" => "RTF",
+        _ => "Klartext",
+    };
+
+    private static bool IsWordHtml(byte[] input)
+    {
+        // NUL nur für die Heuristik entfernen, auch bei UTF-16-HTML.
+        string html = Encoding.Latin1.GetString(input).Replace("\0", "", StringComparison.Ordinal);
+        if (html.Contains("microsoft-com:office", StringComparison.Ordinal) ||
+            html.Contains("name=Generator content=\"Microsoft", StringComparison.Ordinal))
+            return true;
+        int offset = 0;
+        for (int count = 0; count < 10; count++)
+        {
+            int marker = html.IndexOf("mso-", offset, StringComparison.Ordinal);
+            if (marker < 0)
+                return false;
+            offset = marker + 4;
+        }
+        return true;
+    }
+}

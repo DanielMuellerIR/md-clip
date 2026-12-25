@@ -68,6 +68,9 @@ sys.exit(91)
         assert p.returncode == status, (args,p.returncode,p.stderr)
         return p
 
+    run(['--settings'])
+    assert json.loads((base/'cli').read_text()) == ['--settings']
+    assert not any((base/name).exists() for name in ('dialog', 'defaults', 'updater'))
     for args in ([], ['--convert'], ['-psn_0_12345']):
         run(args,status=7,cli_status=7)
         assert json.loads((base/'cli').read_text()) == ['--replace','--notify']

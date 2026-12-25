@@ -37,7 +37,7 @@ def client(entry: str, command: str, token: str = "") -> str:
     try:
         connection = connect(socket_path)
     except (FileNotFoundError, ConnectionRefusedError):
-        if command != "prepare":
+        if command not in ("prepare", "prepare-optional"):
             if command == "status":
                 return status()
             if command in ("cancel", "stop"):
@@ -85,12 +85,15 @@ def client(entry: str, command: str, token: str = "") -> str:
 
 
 def main(argv: Sequence[str]) -> int:
-    commands = ("dependencies", "available", "diagnose", "status", "prepare", "replace", "cancel", "undo", "stop", "__daemon")
+    commands = (
+        "dependencies", "available", "diagnose", "status", "prepare", "prepare-optional",
+        "replace", "cancel", "undo", "stop", "__daemon",
+    )
     try:
         if len(argv) < 2 or argv[1] not in commands:
             raise UndoError(
                 "Aufruf: clipboard-undo-linux.py dependencies|available|diagnose|status [TOKEN]|"
-                "prepare|replace TOKEN|cancel TOKEN|undo", 2,
+                "prepare|prepare-optional|replace TOKEN|cancel TOKEN|undo", 2,
             )
         command = argv[1]
         valid_counts = (2, 3) if command == "status" else (3,) if command in ("replace", "cancel") else (2,)

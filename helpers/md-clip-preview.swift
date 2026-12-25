@@ -155,6 +155,15 @@ final class PreviewTextView: NSTextView {
     }
 }
 
+func previewSettingsCLI(for executable: URL) -> URL {
+    let binaryDirectory = executable.deletingLastPathComponent()
+    let root = binaryDirectory.deletingLastPathComponent()
+    if binaryDirectory.lastPathComponent == "MacOS", root.lastPathComponent == "Contents" {
+        return root.appendingPathComponent("Resources/bin/md-clip")
+    }
+    return root.appendingPathComponent("bin/md-clip")
+}
+
 @MainActor
 final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation {
     let window: NSWindow
@@ -169,13 +178,18 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
     private let undoMenuItem = NSMenuItem(
         title: "Letzte Ersetzung zurücknehmen", action: nil, keyEquivalent: "z")
     private let completion: (PreviewAction) -> Void
+    private let settingsCLI: URL
+    private var settingsProcess: Process?
     private var status: UndoStatus?
     private var finishing = false
 
     init(
-        text: String, notes: String, background: Bool = false, completion: @escaping (PreviewAction) -> Void
+        text: String, notes: String, background: Bool = false,
+        settingsCLI: URL = previewSettingsCLI(for: URL(fileURLWithPath: CommandLine.arguments[0])),
+        completion: @escaping (PreviewAction) -> Void
     ) {
         self.completion = completion
+        self.settingsCLI = settingsCLI
         let rect = NSRect(x: 0, y: 0, width: 860, height: 660)
         if background {
             window = NSPanel(
@@ -345,6 +359,10 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
         let menu = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
+        let settings = NSMenuItem(title: "Einstellungen…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        appMenu.addItem(settings)
+        appMenu.addItem(.separator())
         let quit = NSMenuItem(title: "Vorschau schließen", action: #selector(cancel), keyEquivalent: "q")
         quit.target = self
         appMenu.addItem(quit)
@@ -406,6 +424,36 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
         if item.action == #selector(accept) { return status?.pending_valid == true }
         if item.action == #selector(undo) { return status?.undo_available == true }
         return true
+    }
+
+    @objc private func openSettings() {
+        guard !finishing, settingsProcess == nil else { return }
+        let process = Process()
+        process.executableURL = settingsCLI
+        process.arguments = ["--settings"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        process.terminationHandler = { [weak self] child in
+            let failed = child.terminationStatus != 0
+            Task { @MainActor in
+                self?.settingsProcess = nil
+                if failed { self?.showSettingsError() }
+            }
+        }
+        do {
+            try process.run()
+            settingsProcess = process
+        } catch {
+            showSettingsError()
+        }
+    }
+
+    private func showSettingsError() {
+        guard !finishing else { return }
+        let alert = NSAlert()
+        alert.messageText = "Einstellungen konnten nicht geöffnet oder gespeichert werden."
+        alert.beginSheetModal(for: window)
     }
 
     @objc private func accept() { if status?.pending_valid == true { finish(.accept) } }

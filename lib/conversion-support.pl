@@ -15,15 +15,13 @@ sub append_result {
     my $path = $ENV{MD_CLIP_RESULT_FILE};
     return unless defined $path && length $path;
     my $error = "Konvertierungsbericht konnte nicht geschrieben werden.\n";
-    open(my $file, '>>', $path) or die $error;
+    open(my $file, '>>:raw', $path) or die $error;
     print {$file} "$code\t$count\n" or die $error;
     close($file) or die $error;
 }
 
 sub check_rtf_header {
-    my ($path) = @_;
-    open(my $input, '<', $path) or die "RTF-Quelle konnte nicht geöffnet werden.\n";
-    binmode($input);
+    my ($input) = @_;
     my $head = '';
     my $first = 1;
     while (length($head) < 7) {
@@ -35,21 +33,33 @@ sub check_rtf_header {
         $first = 0;
         $head =~ s/\A[ \t\r\n\f\x0b]+//;
     }
-    close($input);
     return 1 if $head =~ /\A\{\\rtf1(?=[^A-Za-z0-9]|$)/;
     append_result('rtf-header-invalid', 1);
     return 0;
 }
 
 unless (caller) {
+    binmode(STDIN, ':raw');
+    binmode(STDOUT, ':raw');
     my $mode = shift // '';
     if ($mode eq 'visible') {
         my $text = do { local $/; <STDIN> } // '';
         print has_visible_text($text) ? 'yes' : 'no';
-    } elsif ($mode eq 'rtf-header' && @ARGV == 1) {
-        exit(check_rtf_header($ARGV[0]) ? 0 : 1);
+    } elsif ($mode eq 'rtf-header' && @ARGV <= 1) {
+        my $input = \*STDIN;
+        if (@ARGV) {
+            open($input, '<:raw', $ARGV[0]) or die "RTF-Quelle konnte nicht geöffnet werden.\n";
+        }
+        exit(check_rtf_header($input) ? 0 : 1);
+    } elsif ($mode eq 'rtf-newlines' && !@ARGV) {
+        # Die RTF-Kurzform für \par vor dem pandoc-Reader ausschreiben.
+        local $/ = "\0";
+        while (<STDIN>) {
+            s/(?<!\\)((?:\\\\)*)\\(\r?\n)/$1\\par$2/g;
+            print;
+        }
     } else {
-        die "Konvertierungsprüfung: visible oder rtf-header DATEI erwartet.\n";
+        die "Konvertierungsprüfung: visible, rtf-header [DATEI] oder rtf-newlines erwartet.\n";
     }
 }
 

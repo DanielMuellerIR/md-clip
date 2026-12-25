@@ -1,0 +1,6 @@
+# Bytegenaue Referenzen und unveränderte Laufzeitskripte auch mit core.autocrlf.
+bin/md-clip text eol=lf
+lib/*.pl text eol=lf
+lib/*.lua text eol=lf
+tests/fixtures/* -text
+*.ico binary

@@ -20,7 +20,7 @@ preprocess_rtf_html() {
 }
 
 rtf_fix_escaped_newlines() {
-  perl -0pe 's/(?<!\\)((?:\\\\)*)\\(\r?\n)/$1\\par$2/g'
+  perl "$_MD_CLIP_LIB_DIR/conversion-support.pl" rtf-newlines
 }
 
 # Der Check lässt die erfassten Bytes für den Reader unverändert.

@@ -10,10 +10,16 @@ md-clip --stdin --from html --replace --preview-window < beispiel.html
 ```
 
 Die CLI-Option `--preview` bleibt die bisherige Terminal-Abfrage.
-`--preview-window` benötigt macOS, `--replace` und den kompilierten Vorschau-Helfer.
+`--preview-window` benötigt macOS oder Windows, `--replace` und den kompilierten Vorschau-Helfer.
 Sie ist mit Terminal-Vorschau, `--undo` und Doctor nicht kombinierbar. Unter Linux
 wird sie vor Clipboard-Zugriff abgelehnt. Die CLI-Installation baut den Helfer;
 die App bringt ihn mit.
+
+Unter Windows startet die Startmenüaktion **Vorschau** das Fenster. Die
+Tastenkürzel verwenden Strg anstelle von Command. Alt+F4 schließt das Fenster.
+Die Windows-App empfängt die CLI-Vorschau über eine private Prozess-Pipe.
+Das Schließen der Pipe durch ein unerwartetes CLI-Ende beendet die Vorschau.
+Die Windows-Prüfungen sind in [WINDOWS.md](WINDOWS.md) beschrieben.
 
 ## Bedienung und Schutz
 
@@ -48,7 +54,7 @@ Strict-Ablehnungen erfolgen schon vor dem Öffnen; Strict ist keine allgemeine
 Verlustfreiheitsgarantie. Reale exotische Word-Bild-/Tabellenoriginale sind nicht
 vollständig durch den synthetischen Testkorpus abgedeckt.
 
-## Interner Lebenszyklus
+## Interner Lebenszyklus unter macOS
 
 Die CLI hält Inhalt und Hinweise in privaten temporären Dateien. Inhalt wird
 nicht über argv oder Statusausgaben transportiert. Das Fenster ist nicht editierbar;

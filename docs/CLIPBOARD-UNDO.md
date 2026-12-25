@@ -1,7 +1,9 @@
 # Einmaliges Undo der vollständigen Clipboard-Ersetzung
 
-`md-clip --replace` sichert vor dem Lesen der Konvertierungsquelle alle
-angebotenen Clipboard-Daten. Die Konvertierung, eine optionale Vorschau und das
+`md-clip --replace` versucht vor dem Schreiben, alle angebotenen Formate zu
+sichern. **Der Standardmodus `always` erlaubt auch eine Ersetzung ohne Undo.**
+Die Warnung erscheint im Status, bei `--notify` auch in der Einblendung.
+`--quiet` unterdrückt Erfolgsmeldungen. Die Vorschau zeigt Hinweise weiterhin. Die Konvertierung, eine optionale Vorschau und das
 Schreiben bilden eine Operation. `md-clip --undo` nimmt die letzte erfolgreiche
 Ersetzung einmalig zurück; es lässt sich mit `--quiet` und `--notify`, aber
 nicht mit Konvertierungsoptionen kombinieren.
@@ -11,15 +13,38 @@ unter macOS zusätzlich alle einzelnen Pasteboard-Items. HTML, RTF, Bilddaten,
 Dateiverweise, benutzerdefinierte Formate und leere Formatrepräsentationen werden
 nicht auf Klartext reduziert. Aktive Lieferanten können nicht rekonstruiert
 werden: macOS-Datei-Versprechen werden deshalb abgelehnt. Ein nicht lesbares
-Format, mehr als 128 Formate, mehr als 64 MiB oder ein Eigentümerwechsel während
-der Sicherung verhindert die Ersetzung. Die Zeit für Datenlieferungen ist
-begrenzt; ein blockierter Lieferant führt zum Abbruch.
+Format, mehr als 128 Formate, mehr als 64 MiB oder ein blockierter Lieferant
+können die vollständige Sicherung verhindern. Nur wenn die ursprüngliche
+Generation noch überprüfbar ist, kann der Helfer eine Vorbereitung ohne
+Sicherung ausstellen. Eine neue Kopie, ein defekter Dienst, eine bereits
+laufende Vorbereitung oder eine unklare Generation erlauben keinen solchen
+Ausweichweg. Für die Konvertierung muss eine lesbare Quelle verbleiben.
+
+## Auswahl bei unvollständiger Sicherung
+
+- `always` ersetzt auch ohne Undo und meldet das Ergebnis.
+- `safe` verlangt die vollständige Sicherung. Ein Fehlschlag lässt das
+  Clipboard unverändert (Exit 1).
+- `ask` fragt erst nach erfolgreicher Konvertierung und einer etwaigen Vorschau.
+  „Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen.
+  Trotzdem ersetzen?“ **Einmal ja** gilt für diesen Vorgang. **Immer ja** speichert
+  `always`. Abbrechen und Schließen schreiben nichts (Exit 4). Im Terminal
+  gelten `einmal` und `immer`. Bei umgeleitetem stdin oder stderr bricht die
+  reine CLI die Rückfrage ohne Warten mit Exit 4 ab.
+
+`--set-undo-mode always|ask|safe` speichert die Wahl für folgende Aufrufe.
+`--get-undo-mode` liest sie, `--undo-mode` überschreibt sie nur für die aktuelle
+Ersetzung. Die Datei enthält ausschließlich den Modus. Sie liegt unter Windows
+in `%LOCALAPPDATA%\md-clip\undo-mode`, unter macOS in
+`~/Library/Application Support/md-clip/undo-mode` und unter Linux in
+`$XDG_CONFIG_HOME/md-clip/undo-mode` (Standard `~/.config/md-clip/undo-mode`).
+Eine beschädigte Einstellung muss über `--set-undo-mode` korrigiert werden.
 
 ## Gültigkeit und Lebensdauer
 
 Die Sicherung liegt ausschließlich im Arbeitsspeicher eines lokalen Helfers,
 nicht in einer Clipboard-Historie oder einer Sicherungsdatei. Private lokale
-Sockets dienen nur der Kommunikation. Die ohnehin temporären Eingabe- und
+Sockets bzw. Windows-Named-Pipes dienen nur der Kommunikation. Die ohnehin temporären Eingabe- und
 Ausgabedateien der Konvertierung sind keine dauerhafte Undo-Ablage.
 
 Undo gilt höchstens zehn Minuten ab dem Ersetzen und endet schon vorher bei
@@ -62,7 +87,23 @@ er nur noch das aktuelle Angebot, nach Wiederherstellung die zurückgegebenen
 Daten; diese sind dann der aktuelle Clipboard-Inhalt. Wird er beendet oder die
 Desktop-Verbindung getrennt, kann das Angebot verloren gehen.
 
+Windows verwendet einen benutzer- und sitzungsgebundenen Helfer mit einer
+eigenen Fensterkennung. Der Leseprozess materialisiert die Formate innerhalb
+von fünf Sekunden. Er kann bereits erfasste Quellen an den Helfer übergeben,
+auch wenn ein weiterer Anbieter hängt. Win32-Formate wie Unicode, RTF,
+HTML, DIB und Dateilisten sowie unterstützte Grafik-Handles haben eigene
+Kopierwege. Aktive OLE-Objekte, virtuelle Dateien, private und nicht sicher
+kopierbare Formate erlauben keine Zusage einer vollständigen Wiederherstellung.
+Eine Ersetzung ohne Sicherung erzeugt niemals einen Undo-Eintrag.
+
 ## Konkurrenzgrenze
+
+Unter Windows vergleicht der Helfer Sequenznummer und Eigentümer bei geöffneter
+Zwischenablage unmittelbar vor dem Leeren. Die Daten für das Schreiben werden
+vorher angelegt. Schlägt das Schreiben nach dem Leeren fehl, bleibt eine
+vorhandene Sicherung für die bekannte eigene Generation erhalten. Die
+Betriebssystemaufrufe beim Eigentümerwechsel können auf fremde Programme warten.
+
 
 Weder `NSPasteboard` noch die unterstützten Linux-Protokolle bieten hier eine
 atomare Operation „nur schreiben, wenn derselbe Eigentümer noch gilt“. Der

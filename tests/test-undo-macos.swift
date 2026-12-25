@@ -58,11 +58,21 @@ func status(_ token: String? = nil) -> UndoStatus {
     precondition(value.version == 1)
     return value
 }
-func prepare() -> String {
-    let result = call(["prepare"])
-    expect(result, 0, "prepare")
+func prepare(_ command: String = "prepare") -> String {
+    let result = call([command])
+    expect(result, 0, command)
     precondition(UUID(uuidString: result.output) != nil)
     return result.output
+}
+func prepareUnsecured() -> String {
+    let result = call(["prepare-optional"])
+    expect(result, 0, "prepare-optional without snapshot")
+    let prefix = "unsecured:"
+    precondition(result.output.hasPrefix(prefix), "Missing unsecured prefix")
+    let token = String(result.output.dropFirst(prefix.count))
+    precondition(UUID(uuidString: token) != nil)
+    precondition(status(token).pending_valid)
+    return token
 }
 func replace(_ token: String, _ bytes: Data = Data("**Markdown**\n".utf8)) {
     expect(call(["replace", token], bytes), 0, "replace")
@@ -163,7 +173,7 @@ do {
     precondition(lock >= 0 && flock(lock, LOCK_EX) == 0)
     let started = root + "/first-daemon"
     environment["MD_CLIP_TEST_DAEMON_START"] = started
-    let preparing = launch(["prepare"])
+    let preparing = launch(["prepare-optional"])
     let firstDeadline = Date().addingTimeInterval(2)
     var firstPID: pid_t?
     repeat {
@@ -175,13 +185,13 @@ do {
     precondition(kill(firstPID, 0) == -1 && errno == ESRCH, "First daemon did not exit while the lock was held")
     precondition(close(lock) == 0)
     let prepared = finish(preparing)
-    expect(prepared, 0, "prepare retries after a daemon lock collision")
+    expect(prepared, 0, "prepare-optional retries after a daemon lock collision")
     precondition(UUID(uuidString: prepared.output) != nil)
     expect(call(["cancel", prepared.output]), 0, "discard retried request")
     environment.removeValue(forKey: "MD_CLIP_TEST_DAEMON_START")
-    print("PASS: prepare startet nach einer Dienstsperrkollision erneut")
+    print("PASS: prepare-optional startet nach einer Dienstsperrkollision erneut")
 }
-let token = prepare()
+let token = prepare("prepare-optional")
 precondition(status(token).pending_valid && !status(token).undo_available)
 let before = board.changeCount
 expect(call(["cancel", UUID().uuidString]), 1, "wrong cancel token")
@@ -323,7 +333,7 @@ precondition(readRaw() == raw)
 print("PASS: gleichzeitiges prepare, cancel und bestehendes Undo nach abgelehntem prepare")
 
 final class Provider: NSObject, NSPasteboardItemDataProvider {
-    enum Mode { case missing, mutate, delayed }
+    enum Mode { case missing, mutate, delayed, mutateAndDelay }
     let mode: Mode
     var calls = 0
     init(_ mode: Mode) { self.mode = mode }
@@ -331,8 +341,9 @@ final class Provider: NSObject, NSPasteboardItemDataProvider {
         calls += 1
         switch mode {
         case .missing: break
-        case .mutate:
+        case .mutate, .mutateAndDelay:
             write([["public.utf8-plain-text": Data("NEW OWNER".utf8)]])
+            if mode == .mutateAndDelay { Thread.sleep(forTimeInterval: 3) }
             _ = item.setData(Data("OLD OWNER".utf8), forType: type)
         case .delayed:
             Thread.sleep(forTimeInterval: 3)
@@ -353,11 +364,34 @@ let missingCount = board.changeCount
 expect(call(["prepare"]), 1, "missing provider data")
 precondition(missing.calls > 0 && board.changeCount == missingCount)
 precondition(board.string(forType: .string) == "readable")
-let changing = Provider(.mutate)
-writeProvider(changing)
-expect(call(["prepare"]), 1, "ownership during read")
-precondition(changing.calls > 0 && board.string(forType: .string) == "NEW OWNER")
-print("PASS: nicht materialisierbarer Typ und Eigentümerwechsel während Materialisierung")
+let unsecured = prepareUnsecured()
+precondition(board.changeCount == missingCount && !status(unsecured).undo_available)
+expect(call(["prepare-optional"]), 1, "busy optional preparation")
+expect(call(["cancel", unsecured]), 0, "cancel unsecured preparation")
+precondition(!status(unsecured).pending_valid && board.changeCount == missingCount)
+let toReplace = prepareUnsecured()
+replace(toReplace)
+precondition(board.string(forType: .string) == "**Markdown**\n")
+precondition(!status(toReplace).pending_valid && !status().undo_available)
+expect(call(["undo"]), 1, "no undo after unsecured replacement")
+let missingAgain = Provider(.missing)
+writeProvider(missingAgain)
+let changedUnsecured = prepareUnsecured()
+precondition(missingAgain.calls > 0)
+write(original)
+let changedCount = board.changeCount
+precondition(!status(changedUnsecured).pending_valid)
+expect(call(["replace", changedUnsecured], Data("must not replace".utf8)), 1, "unsecured generation changed")
+unchanged(changedCount, raw)
+for command in ["prepare", "prepare-optional"] {
+    let changing = Provider(.mutate)
+    writeProvider(changing)
+    let result = call([command])
+    expect(result, 1, "ownership during read")
+    precondition(result.output.isEmpty)
+    precondition(changing.calls > 0 && board.string(forType: .string) == "NEW OWNER")
+}
+print("PASS: optionale Sicherung bei nicht materialisierbarem Typ, Abbruch, Ersetzen ohne Undo und Eigentümerwechsel")
 
 for type in ["Apple files promise pasteboard type", "com.apple.pasteboard.promised-file-url", "com.apple.pasteboard.promised-file-content-type"] {
     if type == "Apple files promise pasteboard type" {
@@ -369,7 +403,9 @@ for type in ["Apple files promise pasteboard type", "com.apple.pasteboard.promis
     }
     let count = board.changeCount, expected = readRaw()
     expect(call(["prepare"]), 1, "file promise")
+    let token = prepareUnsecured()
     unchanged(count, expected)
+    expect(call(["cancel", token]), 0, "cancel unsecured file promise")
 }
 write([["public.file-url": Data("file:///tmp/materialized-file".utf8)]])
 let fileURL = readRaw()
@@ -383,7 +419,9 @@ for index in 0..<129 { types["org.example.md-clip.type\(index)"] = Data([UInt8(i
 write([types])
 let excessiveCount = board.changeCount, excessive = readRaw()
 expect(call(["prepare"]), 1, "129 formats")
+let excessiveToken = prepareUnsecured()
 unchanged(excessiveCount, excessive)
+expect(call(["cancel", excessiveToken]), 0, "cancel unsecured format limit")
 types.removeValue(forKey: "org.example.md-clip.type128")
 struct WorkerSnapshot: Codable {
     struct Format: Codable, Equatable {
@@ -449,7 +487,9 @@ for _ in 0..<10 {
 write([["org.example.md-clip.large": Data(repeating: 255, count: 64 * 1024 * 1024 + 1)]])
 let largeCount = board.changeCount
 expect(call(["prepare"]), 1, "over 64 MiB")
+let largeToken = prepareUnsecured()
 precondition(board.changeCount == largeCount)
+expect(call(["cancel", largeToken]), 0, "cancel unsecured size limit")
 write([["org.example.md-clip.large": Data(repeating: 255, count: 64 * 1024 * 1024)]])
 let maxToken = prepare()
 replace(maxToken)
@@ -553,7 +593,19 @@ expect(finish(timed), 1, "blocking provider deadline")
 precondition(delayed.calls > 0 && board.changeCount == delayedCount)
 precondition(Date().timeIntervalSince(started) < 6, "Blocking read did not return promptly")
 precondition(board.string(forType: .string) == "readable")
-print("PASS: blockierter Format-Provider mit Worker-Frist abgebrochen")
+let delayedOptional = Provider(.delayed)
+writeProvider(delayedOptional)
+let delayedOptionalCount = board.changeCount
+let timeoutToken = prepareUnsecured()
+precondition(delayedOptional.calls > 0 && board.changeCount == delayedOptionalCount)
+expect(call(["cancel", timeoutToken]), 0, "cancel unsecured timeout")
+let delayedMutation = Provider(.mutateAndDelay)
+writeProvider(delayedMutation)
+let changedOnTimeout = call(["prepare-optional"])
+expect(changedOnTimeout, 1, "ownership changed before capture timed out")
+precondition(changedOnTimeout.output.isEmpty)
+precondition(delayedMutation.calls > 0 && board.string(forType: .string) == "NEW OWNER")
+print("PASS: optionaler Token bei Worker-Zeitlimit nur bei unveränderter Generation")
 stop()
 pause(0.1)
 environment.removeValue(forKey: "MD_CLIP_TEST_WORKER_SECONDS")
@@ -582,6 +634,7 @@ try! FileManager.default.createDirectory(atPath: unsafe, withIntermediateDirecto
 environment["MD_CLIP_TEST_DIRECTORY"] = unsafe
 expect(call(["available"]), 2, "unsafe directory")
 expect(call(["prepare"]), 2, "unsafe directory prepare")
+expect(call(["prepare-optional"]), 2, "unsafe directory prepare-optional")
 let symlink = root + "/linked"
 try! FileManager.default.createSymbolicLink(atPath: symlink, withDestinationPath: service)
 environment["MD_CLIP_TEST_DIRECTORY"] = symlink

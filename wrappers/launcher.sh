@@ -133,6 +133,7 @@ show_action_help() {
 Ohne Argument oder mit --convert: Clipboard nach Markdown konvertieren.
 --preview: Markdown vor dem Ersetzen in einem Fenster prüfen.
 --undo: Letzte Ersetzung einmalig zurücknehmen.
+--settings: Verhalten bei fehlender Rücknahme einstellen.
 --help: Diese Hilfe anzeigen.
 
 Undo gilt zehn Minuten und nur bis zum nächsten Kopieren. App-Hotkeys mit open -n starten, damit jeder Aufruf eine eigene Aktion ausführt." info
@@ -235,17 +236,18 @@ launcher_main() {
   # Vor Setup-Dialogen und Clipboard-Zugriff entscheiden. LaunchServices kann
   # beim Finder-Start noch eine alte Prozessseriennummer übergeben.
   if [ "$#" -gt 1 ]; then
-    show_error_dialog "Nur eine App-Aktion erlaubt: --convert, --preview, --undo oder --help."
+    show_error_dialog "Nur eine App-Aktion erlaubt: --convert, --preview, --undo, --settings oder --help."
     return 2
   fi
   case "${1:-}" in
     ""|--convert) ;;
     --undo) mode=undo ;;
+    --settings) mode=settings ;;
     --preview) mode=preview ;;
     --help|-h) show_action_help; return 0 ;;
     *)
       if ! [[ "$1" =~ ^-psn_[0-9]+_[0-9]+$ ]]; then
-        show_error_dialog "Unbekannte App-Aktion. Erlaubt sind --convert, --preview, --undo und --help."
+        show_error_dialog "Unbekannte App-Aktion. Erlaubt sind --convert, --preview, --undo, --settings und --help."
         return 2
       fi ;;
   esac
@@ -253,6 +255,14 @@ launcher_main() {
     show_error_dialog "md-clip ist unvollständig: Der eingebettete Befehl fehlt oder ist nicht ausführbar. Bitte die App neu installieren."
     return 2
   fi
+  if [ "$mode" = settings ]; then
+    if diagnostic=$("$BUNDLE_CLI" --settings 2>&1); then return 0; else cli_status=$?; fi
+    show_error_dialog "Einstellungen konnten nicht geöffnet oder gespeichert werden.
+
+$diagnostic"
+    return "$cli_status"
+  fi
+  export MD_CLIP_GUI=1
   if [ "$mode" = undo ]; then
     if diagnostic=$("$BUNDLE_CLI" --undo --notify 2>&1 >/dev/null); then
       return 0

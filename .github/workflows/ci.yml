@@ -111,3 +111,24 @@ jobs:
             "build/cache/pandoc-${PANDOC_VERSION}-arm64.zip"
           bash build.sh
           ./tests/run-all.sh --bundle build/md-clip.app
+
+  windows:
+    name: Windows (CLI und lokale Paketprüfung)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Windows-App und CLI ohne Systeminstallation bauen
+        shell: pwsh
+        run: |
+          ./build.ps1 -Architecture x64 -SkipInstaller
+          dotnet build tests/windows/Views/Views.csproj -c Release
+          dotnet build tests/windows/Native/Native.csproj -c Release
+      - name: Gemeinsame Fixtures und Windows-Verträge ohne Desktop
+        shell: pwsh
+        run: python tests/windows/cli.py build/windows/win-x64/md-clip.exe
+      - name: Signierte Updates mit temporärem Schlüssel prüfen
+        shell: pwsh
+        run: dotnet run --project tests/windows/Updates/Updates.csproj -c Release

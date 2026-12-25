@@ -22,15 +22,21 @@ class UndoError(Exception):
         self.reason = reason
 
 
+class SnapshotUnavailable(UndoError):
+    """Clipboard-Inhalt lässt sich nicht vollständig sichern."""
+
+
 class Selectable(Protocol):
     def fileno(self) -> int:
         ...
 
 
-def deadline_wait(fd: Union[int, Selectable], deadline: float) -> None:
+def deadline_wait(
+    fd: Union[int, Selectable], deadline: float, timeout_error: type[UndoError] = UndoError,
+) -> None:
     remaining = deadline - time.monotonic()
     if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
-        raise UndoError("Zeitlimit beim Lesen des Clipboards erreicht.")
+        raise timeout_error("Zeitlimit beim Lesen des Clipboards erreicht.")
 
 
 Stamp = TypeVar("Stamp", covariant=True)
