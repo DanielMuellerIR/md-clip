@@ -56,7 +56,7 @@ fi
 
 # ---------- Konstanten ----------
 
-VERSION="1.11.0"
+VERSION="1.12.0"
 
 # Pfade berechnen, damit das Skript egal von wo aus aufgerufen werden kann.
 # BASH_SOURCE[0] ist der Pfad zu DIESEM Skript (auch via Symlink).

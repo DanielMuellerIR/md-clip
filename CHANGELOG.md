@@ -1,10 +1,17 @@
 # Changelog
 
-## Unveröffentlicht
+## 1.12.0 — 2026-12-26
 
 - App, Kommandozeile und Tabellenbeschriftungen verwenden bei deutscher
   Systemsprache Deutsch, sonst Englisch. Für Skripte lässt sich die Sprache
   über `MD_CLIP_LANGUAGE=de` oder `MD_CLIP_LANGUAGE=en` festlegen.
+- Die Terminalvorschau warnt auch im stillen Modus, wenn sich der bisherige
+  Inhalt der Zwischenablage nicht sichern lässt. Unter macOS und Linux bricht
+  md-clip bei unlesbaren Einstellungen vor dem Ersetzen ab.
+- Die Windows-Vorschau bleibt auch auf kleinen Bildschirmen bedienbar.
+  Der strenge Modus erkennt fehlerhafte HTML-Daten aus der Zwischenablage.
+- Unter Windows prüft der Build beide Pakete und die Konfiguration einer
+  optionalen Updatequelle.
 
 ## 1.11.0 — 2026-12-25
 

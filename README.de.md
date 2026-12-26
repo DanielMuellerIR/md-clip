@@ -9,23 +9,23 @@ md-clip. Beim Einfügen erhältst du Markdown mit Überschriften, Links und
 Listen. Unter macOS und Windows 11 kannst du das Ergebnis vor dem Ersetzen
 in einem eigenen Fenster prüfen. Die Kommandozeile läuft auch unter Linux.
 
-Der aktuelle Quellstand verwendet bei deutscher Anzeigesprache Deutsch,
+md-clip verwendet bei deutscher Anzeigesprache Deutsch,
 sonst Englisch. Nach einer Änderung genügt ein Neustart von md-clip.
 Unter macOS und Linux prüft die CLI der Reihe nach `LC_ALL`, `LC_MESSAGES`
 und `LANG`. Für gleichbleibende Meldungen und Tabellenbeschriftungen in
 Skripten vor dem Start `MD_CLIP_LANGUAGE=de` oder `MD_CLIP_LANGUAGE=en` setzen.
 
-## Downloads für 1.11.0
+## Downloads für 1.12.0
 
 | System | Installation |
 |---|---|
-| macOS 14 oder neuer, Apple Silicon | [Signiertes und notarisiertes DMG](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/md-clip-1.11.0.dmg) |
-| Windows 11, Intel oder AMD | [Setup für x64](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/md-clip-1.11.0-windows-x64-setup.exe) |
-| Windows 11, ARM-Prozessor | [Setup für ARM64](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/md-clip-1.11.0-windows-arm64-setup.exe) |
+| macOS 14 oder neuer, Apple Silicon | [Signiertes und notarisiertes DMG](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0.dmg) |
+| Windows 11, Intel oder AMD | [Setup für x64](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-x64-setup.exe) |
+| Windows 11, ARM-Prozessor | [Setup für ARM64](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-arm64-setup.exe) |
 | Linux, X11 oder Wayland | [CLI aus dem Quelltext installieren](#kommandozeile-aus-dem-quelltext-installieren) |
 
-[Versionshinweise](https://github.com/DanielMuellerIR/md-clip/releases/tag/v1.11.0) ·
-[SHA-256-Prüfsummen](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/SHA256SUMS)
+[Versionshinweise](https://github.com/DanielMuellerIR/md-clip/releases/tag/v1.12.0) ·
+[SHA-256-Prüfsummen](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/SHA256SUMS)
 
 **Vor jeder Ersetzung** versucht md-clip, den bisherigen Inhalt zu sichern. Gelingt das nicht vollständig, ersetzt es
 ihn standardmäßig trotzdem. Dabei kann der aktuelle Inhalt der Zwischenablage
@@ -48,6 +48,8 @@ einmal täglich nach einem Update. Installiert wird nach Bestätigung. Mit
 läuft beim nächsten Start. [Details zum App-Start und zur
 CLI-Einrichtung](docs/DISTRIBUTION.md#kommandozeile-aus-der-app)
 
+![Die macOS-Vorschau zeigt Markdown mit Überschriften, einer Liste und einem Link.](assets/screenshots/macos-preview-de.png)
+
 ## Windows 11
 
 Das Setup installiert die App und die Kommandozeile für das eigene
@@ -66,6 +68,8 @@ PATH-Option und öffnet anschließend ein neues Terminal.
 Die App und CLI laufen auf ARM64 nativ. Die mitgelieferten x64-Versionen von
 pandoc und Perl nutzen dort die Windows-Emulation.
 [Windows-Anleitung und Build aus dem Quelltext](docs/WINDOWS.md)
+
+<img src="assets/screenshots/windows-settings-de.png" width="546" alt="In den Windows-Einstellungen ist „Vor dem Ersetzen fragen“ ausgewählt.">
 
 ## Kommandozeile aus dem Quelltext installieren
 

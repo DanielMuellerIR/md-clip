@@ -61,7 +61,7 @@ Beide laufen ohne separates .NET, systemweites Perl, Pandoc, WSL oder Bash.
 
 ```powershell
 .\build.ps1 -Architecture all
-.\install.ps1 -InstallerPath .\build\windows\md-clip-1.11.0-windows-arm64-setup.exe -AddToPath
+.\install.ps1 -InstallerPath .\build\windows\md-clip-1.12.0-windows-arm64-setup.exe -AddToPath
 ```
 
 Ohne `-Architecture` baut das Skript für den aktuellen Prozessor. Die
@@ -131,7 +131,7 @@ oder LibreOffice benötigt. Ein übersprungener Office-Test bestätigt keine
 Kompatibilität mit Word.
 
 ```powershell
-$setup = (Resolve-Path .\build\windows\md-clip-1.11.0-windows-arm64-setup.exe).Path
+$setup = (Resolve-Path .\build\windows\md-clip-1.12.0-windows-arm64-setup.exe).Path
 powershell -NoProfile -STA -File tests/windows/install.ps1 -Isolated -Installer $setup
 powershell -NoProfile -STA -File tests/windows/clipboard.ps1 -Isolated -Gui -HelperFailure -Cli $cli
 powershell -NoProfile -STA -File tests/windows/clipboard.ps1 -Isolated -ExpiryOnly -Cli $cli
@@ -154,5 +154,5 @@ powershell -NoProfile -STA -File tests/windows/office.ps1 -Isolated -Cli $cli
 
 Für den Upgrade-Test eine frühere Testversion per `build.ps1 -Version`
 bauen und in einem separaten Benutzerkonto installieren. Danach prüft
-`dotnet run --project tests/windows/Updates/Updates.csproj -- $setup 1.11.0 --install-isolated`
+`dotnet run --project tests/windows/Updates/Updates.csproj -- $setup 1.12.0 --install-isolated`
 mit einem temporären Schlüssel den echten Installer und die neue Produktversion.

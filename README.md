@@ -9,23 +9,23 @@ headings, links and lists into your editor. The macOS and Windows 11 apps let
 you preview the result before replacing the clipboard. The command-line tool
 also runs on Linux.
 
-The current source version uses German when the display language is German
+md-clip uses German when the display language is German
 and English otherwise. Restart md-clip after changing languages. On macOS
 and Linux, the CLI checks `LC_ALL`, `LC_MESSAGES`, then `LANG`. To keep
 messages and generated table labels consistent across systems, set
 `MD_CLIP_LANGUAGE=en` or `MD_CLIP_LANGUAGE=de` before starting md-clip.
 
-## Downloads for 1.11.0
+## Downloads for 1.12.0
 
 | System | Installation |
 |---|---|
-| macOS 14 or later, Apple silicon | [Signed and notarized DMG](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/md-clip-1.11.0.dmg) |
-| Windows 11, Intel or AMD | [x64 installer](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/md-clip-1.11.0-windows-x64-setup.exe) |
-| Windows 11, Arm processor | [ARM64 installer](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/md-clip-1.11.0-windows-arm64-setup.exe) |
+| macOS 14 or later, Apple silicon | [Signed and notarized DMG](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0.dmg) |
+| Windows 11, Intel or AMD | [x64 installer](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-x64-setup.exe) |
+| Windows 11, Arm processor | [ARM64 installer](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-arm64-setup.exe) |
 | Linux, X11 or Wayland | [Install the CLI from source](#install-the-cli-from-source) |
 
-[Release notes](https://github.com/DanielMuellerIR/md-clip/releases/tag/v1.11.0) ·
-[SHA-256 checksums](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.11.0/SHA256SUMS)
+[Release notes](https://github.com/DanielMuellerIR/md-clip/releases/tag/v1.12.0) ·
+[SHA-256 checksums](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/SHA256SUMS)
 
 **Before each replacement** md-clip tries to save the current clipboard.
 By default, it proceeds even if it cannot save every format. You may lose
@@ -47,6 +47,8 @@ day and asks before installing one. Run `md-clip --check-updates` to check
 manually. The updated app runs the next time you launch it.
 [App startup and CLI setup](docs/DISTRIBUTION.md#kommandozeile-aus-der-app)
 
+![The macOS preview shows Markdown with headings, a list and a link.](assets/screenshots/macos-preview-en.png)
+
 ## Windows 11
 
 The installer sets up the app and CLI for your user account. The Windows
@@ -63,6 +65,8 @@ PATH option during installation and open a new terminal.
 The app and CLI are native ARM64 programs on Arm. Windows emulates the
 bundled x64 versions of pandoc and Perl.
 [Windows guide and build instructions](docs/WINDOWS.md)
+
+<img src="assets/screenshots/windows-settings-en.png" width="546" alt="Windows settings with “Ask before replacing” selected.">
 
 ## Install the CLI from source
 
