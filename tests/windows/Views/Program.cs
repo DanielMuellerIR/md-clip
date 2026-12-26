@@ -20,10 +20,14 @@ internal static class Program
     private const string Markdown = "# Vorschau mit Unicode ☀\n\n- Ein Listenpunkt\n- Noch ein Punkt\n\n"
         + "```sh\nprintf '%s' \\\n  '\\# unverändert'\n```\n\n"
         + "[Beispiellink](https://example.invalid/)\n";
-    private const string Notes = "Quelle: HTML\nZielformat: gfm\n\n"
+    private static readonly string Notes = UiText.German ? "Quelle: HTML\nZielformat: gfm\n\n"
         + "md-clip: Vereinfachung: 2 Tabellenzellen; Blockgrenzen und Umbrüche zusammengeführt.\n"
         + "md-clip: Vereinfachung: 1 Bild auf Alternativtext reduziert.\n"
-        + "Weitere Hinweise bleiben vollständig scrollbar.";
+        + "Weitere Hinweise bleiben vollständig scrollbar."
+        : "Source: HTML\nTarget format: gfm\n\n"
+        + "md-clip: Simplified: 2 table cells; merged block boundaries and line breaks.\n"
+        + "md-clip: Simplified: 1 image reduced to alt text.\n"
+        + "Scroll to read more notes.";
     private const string HudMessage = "HTML → Markdown kopiert";
 
     [STAThread]
@@ -103,9 +107,9 @@ internal static class Program
             var notes = Find<TextBox>(preview, "md-clip-preview-notes");
             var status = Find<TextBlock>(preview, "md-clip-preview-status");
             await Until(() => accept.IsEnabled && undo.IsEnabled, "Verfügbare Aktionen wurden nicht freigegeben.");
-            Check(status.Text == "Bereit zum Übernehmen.", "Statusmeldung der gültigen Vorschau fehlt.");
-            AssertDocument(markdown, Markdown, "Markdown-Ergebnis");
-            AssertDocument(notes, Notes, "Quelle und Konvertierungshinweise");
+            Check(status.Text == (UiText.German ? "Bereit zum Übernehmen." : "Ready to apply."), "Statusmeldung der gültigen Vorschau fehlt.");
+            AssertDocument(markdown, Markdown, (UiText.German ? "Markdown-Ergebnis" : "Markdown output"));
+            AssertDocument(notes, Notes, (UiText.German ? "Quelle und Konvertierungshinweise" : "Source and conversion notes"));
             markdown.Select(2, 8);
             Check(markdown.SelectedText == "Vorschau", "Markdown kann nicht ausgewählt werden.");
             markdown.Select(0, 0);
@@ -149,7 +153,7 @@ internal static class Program
                 Check(new Rect(narrow).Contains(new Rect(action.TranslatePoint(new Point(), preview), action.RenderSize)),
                     "Aktion auf schmaler Arbeitsfläche abgeschnitten.");
             Volatile.Write(ref mode, -1);
-            await Until(() => status.Text.Contains("fehlgeschlagen"), "Statusfehler wurde nicht angezeigt.");
+            await Until(() => status.Text.Contains((UiText.German ? "fehlgeschlagen" : "Could not check")), "Statusfehler wurde nicht angezeigt.");
             Check(!accept.IsEnabled && !undo.IsEnabled, "Statusfehler muss Übernehmen und Undo sperren.");
             preview.Close();
             Check(preview.Action == 4, "Schließen muss Abbrechen liefern.");
@@ -189,7 +193,7 @@ internal static class Program
             $"Zeile {index}: langer Inhalt mit Umlauten und Emoji ☀ — Backslash \\# bleibt erhalten.")) + "\nENDMARKER";
         var largePreview = Background(new PreviewView(large, "Quelle: Klartext\nZielformat: unverändert", () => (true, false)));
         var largeBox = Find<TextBox>(largePreview, "md-clip-preview-content");
-        AssertDocument(largeBox, large, "Markdown-Ergebnis");
+        AssertDocument(largeBox, large, (UiText.German ? "Markdown-Ergebnis" : "Markdown output"));
         double initial = largeBox.VerticalOffset;
         var textProvider = (ITextProvider)Peer(largeBox).GetPattern(PatternInterface.Text)!;
         var end = textProvider.DocumentRange.FindText("ENDMARKER", backward: true, ignoreCase: false);
@@ -240,7 +244,7 @@ internal static class Program
             }
             var bounds = new Rect(measured);
             // Logische Koordinaten der AppKit-Referenz mit denselben Testdaten.
-            // Die kleine Ansicht hat je eine zweite Erklärungs- und Statuszeile.
+            // In der kleinen deutschen Ansicht belegen Erklärung und Status je zwei Zeilen.
             void Match(FrameworkElement element, Rect expected)
             {
                 var actual = new Rect(element.TranslatePoint(new Point(), window), element.RenderSize);
@@ -248,7 +252,8 @@ internal static class Program
                     Math.Abs(actual.Right - expected.Right) <= 1 && Math.Abs(actual.Bottom - expected.Bottom) <= 1,
                     $"Abweichende Geometrie in {name}: {actual} statt {expected}.");
             }
-            Match(Find<TextBox>(window, "md-clip-preview-notes"), new Rect(20, width == 860 ? 94 : 109, width - 40, 112));
+            var notesTop = UiText.German && width == 640 ? 109 : 94;
+            Match(Find<TextBox>(window, "md-clip-preview-notes"), new Rect(20, notesTop, width - 40, 112));
             foreach (string id in new[] { "undo", "cancel", "accept" })
             {
                 var button = Find<Button>(window, "md-clip-preview-" + id);
@@ -264,7 +269,10 @@ internal static class Program
             }
 
             var text = Find<TextBox>(window, "md-clip-preview-content");
-            Match(text, width == 860 ? new Rect(20, 214, 820, 363) : new Rect(20, 229, 600, 193));
+            if (UiText.German || width == 860)
+                Match(text, width == 860 ? new Rect(20, 214, 820, 363) : new Rect(20, 229, 600, 193));
+            else
+                Match(text, new Rect(20, 214, 600, 223));
             Check(text.ActualHeight >= 120 && text.TextWrapping == TextWrapping.Wrap, "Markdown-Bereich zu klein oder ohne Umbruch.");
         }
 

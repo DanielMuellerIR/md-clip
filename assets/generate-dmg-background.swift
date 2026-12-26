@@ -139,26 +139,25 @@ func drawCenteredText(
 let titleColor = NSColor(white: 0.20, alpha: 1.0)
 let subtitleColor = NSColor(white: 0.35, alpha: 1.0)
 
+// Das Finder-Hintergrundbild ist statisch. Beide Sprachen bleiben sichtbar.
 drawCenteredText(
-    "md-clip installieren",
-    at: CGPoint(x: width / 2, y: 50),
+    "md-clip",
+    at: CGPoint(x: width / 2, y: 36),
     font: NSFont.systemFont(ofSize: 22, weight: .semibold),
     color: titleColor
 )
 
-drawCenteredText(
-    "Ziehe das md-clip-Symbol in den Ordner Programme.",
-    at: CGPoint(x: width / 2, y: 82),
-    font: NSFont.systemFont(ofSize: 13, weight: .regular),
-    color: subtitleColor
-)
-
-drawCenteredText(
-    "Danach öffne md-clip mit einem Doppelklick.",
-    at: CGPoint(x: width / 2, y: 350),
-    font: NSFont.systemFont(ofSize: 12, weight: .regular),
-    color: subtitleColor
-)
+for (text, y) in [
+    ("Drag md-clip to Applications.", 68.0),
+    ("Ziehe md-clip in den Ordner Programme.", 87.0),
+    ("Then double-click md-clip in Applications.", 337.0),
+    ("Öffne md-clip danach im Ordner Programme per Doppelklick.", 356.0),
+] {
+    drawCenteredText(
+        text, at: CGPoint(x: width / 2, y: y),
+        font: NSFont.systemFont(ofSize: 13), color: subtitleColor
+    )
+}
 
 // ---------- Pfeil zwischen den Icon-Plätzen ----------
 

@@ -103,6 +103,7 @@ class DoctorTestCase(unittest.TestCase):
             os.environ,
             PATH=str(self.runtime),
             MOCK_LOG=str(self.log),
+            MD_CLIP_LANGUAGE="de",
             MOCK_PLATFORM=self.platform,
             WAYLAND_DISPLAY=self.wayland_display,
         )
@@ -150,6 +151,13 @@ class DoctorTestCase(unittest.TestCase):
 
 
 class BackendCases:
+    def test_localized_diagnostics_keep_the_same_code(self):
+        for language, phrase in (("de", "Sandbox nicht"), ("en", "required sandbox")):
+            doc = self.run_doctor(MOCK_NO_SANDBOX="1", MD_CLIP_LANGUAGE=language)
+            issue = next(item for item in doc["diagnostics"] if item["code"] == "pandoc-no-sandbox")
+            self.assertIn(phrase, issue["message"])
+            self.assertIn("--sandbox", issue["next_step"])
+
     def test_ready_backend_in_json_and_text(self):
         document = self.run_doctor()
         self.assertIs(document["native_preview"], False)

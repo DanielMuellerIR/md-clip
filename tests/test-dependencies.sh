@@ -72,6 +72,25 @@ fi
 grep -Fq 'kennt die Option --sandbox nicht' "$TEST_ROOT/install2.out"
 echo "✓ Installer lehnt pandoc ohne --sandbox ab"
 
+# Isolierter PATH ohne Python und Clipboard-Werkzeuge, auch auf Linux-Hosts.
+minimal="$TEST_ROOT/minimal"
+mkdir "$minimal"
+ln -s "$(command -v dirname)" "$minimal/dirname"
+ln -s "$FAKE_BIN/uname" "$minimal/uname"
+for display in "" wayland-test; do
+  status=0
+  MD_CLIP_LANGUAGE=en WAYLAND_DISPLAY="$display" PATH="$minimal" INSTALL_PREFIX="$TEST_ROOT/prefix2" \
+    "$BASH" "$PROJECT_COPY2/install.sh" > "$TEST_ROOT/missing.out" 2>&1 || status=$?
+  [ "$status" -eq 2 ]
+  grep -Fq 'python3 (full undo support)' "$TEST_ROOT/missing.out"
+  if [ -z "$display" ]; then
+    grep -Fq 'xclip (X11 session)' "$TEST_ROOT/missing.out"
+  else
+    grep -Fq 'wl-clipboard (Wayland session, wl-paste)' "$TEST_ROOT/missing.out"
+  fi
+done
+echo "✓ Englische Installationshinweise für fehlende Linux-Werkzeuge"
+
 # Der vom Aufrufer gewählte Linux-PATH muss auch beim Konverter ankommen.
 # Mit einem Bundle-Konverter bleibt die Prüfung auf macOS unabhängig von
 # tatsächlich installierten Homebrew-Binaries.

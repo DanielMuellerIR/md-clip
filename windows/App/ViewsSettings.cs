@@ -82,19 +82,19 @@ internal sealed class SettingsView : ChoiceView
     private readonly RadioButton safe;
     internal string? Result { get; private set; }
 
-    internal SettingsView(string mode, bool? dark = null) : base("Einstellungen — md-clip", "md-clip-settings", 562, dark)
+    internal SettingsView(string mode, bool? dark = null) : base(UiText.Pick("Einstellungen — md-clip", "Settings — md-clip"), "md-clip-settings", 562, dark)
     {
-        Heading("Zwischenablage ersetzen");
-        var explanation = ViewControls.Label("Wenn md-clip den bisherigen Inhalt der Zwischenablage nicht sichern kann:", color: ViewColor.Secondary);
+        Heading(UiText.Pick("Zwischenablage ersetzen", "Replace clipboard contents"));
+        var explanation = ViewControls.Label(UiText.Pick("Wenn md-clip den bisherigen Inhalt der Zwischenablage nicht sichern kann:", "If md-clip cannot back up the current clipboard contents:"), color: ViewColor.Secondary);
         explanation.Margin = new Thickness(0, 0, 0, 12);
         Layout.Children.Add(explanation);
 
-        always = AddOption("Trotzdem ersetzen", "md-clip-mode-always", mode is not ("safe" or "ask"));
-        ask = AddOption("Vor dem Ersetzen fragen", "md-clip-mode-ask", mode == "ask");
-        safe = AddOption("Ersetzen abbrechen", "md-clip-mode-safe", mode == "safe");
+        always = AddOption(UiText.Pick("Trotzdem ersetzen", "Replace anyway"), "md-clip-mode-always", mode is not ("safe" or "ask"));
+        ask = AddOption(UiText.Pick("Vor dem Ersetzen fragen", "Ask before replacing"), "md-clip-mode-ask", mode == "ask");
+        safe = AddOption(UiText.Pick("Ersetzen abbrechen", "Cancel replacement"), "md-clip-mode-safe", mode == "safe");
 
-        var cancel = Choice("Abbrechen", "md-clip-settings-cancel", false, () => { });
-        var save = Choice("Speichern", "md-clip-settings-save", true, Save);
+        var cancel = Choice(UiText.Pick("Abbrechen", "Cancel"), "md-clip-settings-cancel", false, () => { });
+        var save = Choice(UiText.Pick("Speichern", "Save"), "md-clip-settings-save", true, Save);
         save.IsDefault = true;
         Footer(cancel, save);
         Loaded += (_, _) =>
@@ -162,13 +162,13 @@ internal sealed class ReplacementView : ChoiceView
 {
     internal string Result { get; private set; } = "cancel";
 
-    internal ReplacementView(bool? dark = null) : base("Zwischenablage ersetzen — md-clip", "md-clip-replace-confirmation", 508, dark)
+    internal ReplacementView(bool? dark = null) : base(UiText.Pick("Zwischenablage ersetzen — md-clip", "Replace Clipboard Contents — md-clip"), "md-clip-replace-confirmation", 508, dark)
     {
-        Heading("Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Trotzdem ersetzen?");
-        var cancel = Choice("Abbrechen", "md-clip-replace-cancel", true, () => Result = "cancel");
+        Heading(UiText.Pick("Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Trotzdem ersetzen?", "You may lose the current clipboard contents. Replace them anyway?"));
+        var cancel = Choice(UiText.Pick("Abbrechen", "Cancel"), "md-clip-replace-cancel", true, () => Result = "cancel");
         cancel.IsDefault = true;
-        var once = Choice("Einmal ja", "md-clip-replace-once", false, () => Result = "once");
-        var always = Choice("Immer ja", "md-clip-replace-always", false, () => Result = "always");
+        var once = Choice(UiText.Pick("Einmal ja", "Just Once"), "md-clip-replace-once", false, () => Result = "once");
+        var always = Choice(UiText.Pick("Immer ja", "Always"), "md-clip-replace-always", false, () => Result = "always");
         Footer(cancel, once, always);
         Loaded += (_, _) =>
         {

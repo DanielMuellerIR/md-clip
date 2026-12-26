@@ -9,7 +9,10 @@ Textdarstellung. `--strict` lehnt sie vor der Ausgabe ab.
 
 Eine komplexe Außentabelle wird vollständig in einen Zitatblock umgewandelt.
 Ihre Tabellenüberschrift bleibt mit ihrer Auszeichnung erhalten. Die neu
-hinzugefügten Beschriftungen sind deutsch und werden fett gesetzt.
+hinzugefügten Beschriftungen folgen der Sprache von md-clip und werden fett gesetzt.
+Für reproduzierbare Beschriftungen lässt sich vor dem Aufruf
+`MD_CLIP_LANGUAGE=de` oder `MD_CLIP_LANGUAGE=en` setzen. Zellinhalte bleiben
+in ihrer ursprünglichen Sprache.
 
 - Nummern zählen die als Text dargestellten Tabellen in ihrer Reihenfolge,
   einschließlich verschachtelter Tabellen. Einfache Tabellen außerhalb davon

@@ -1,3 +1,24 @@
+md-clip uses the MIT license (md-clip-LICENSE.txt).
+
+Pandoc 3.9.0.2
+Unmodified x64 binary under the GNU General Public License.
+See pandoc/COPYING.rtf and pandoc/COPYRIGHT.txt.
+Source code: https://github.com/jgm/pandoc/tree/3.9.0.2
+The written offer for the complete source code is valid for at least
+three years from distribution. Contact https://github.com/DanielMuellerIR/md-clip/issues
+
+Strawberry Perl 5.42.2.1 Portable
+The bundled x64 runtime includes the Perl interpreter, core modules and
+any required GCC runtime libraries. These components are unmodified.
+See strawberry-perl/ for licenses and notices. The German section below
+links to the build recipe, patches, Perl source and external libraries.
+
+.NET Desktop Runtime and .NET Runtime
+See LICENSE.txt and THIRD-PARTY-NOTICES.txt next to the md-clip executables
+for licenses and notices covering the bundled .NET redistributables.
+
+---
+
 md-clip steht unter der MIT-Lizenz (md-clip-LICENSE.txt).
 
 Pandoc 3.9.0.2

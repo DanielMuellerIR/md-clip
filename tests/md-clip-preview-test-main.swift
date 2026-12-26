@@ -42,7 +42,6 @@ private func deliverInput(_ input: PreviewInput, to view: PreviewController) {
         case "notes": window.makeFirstResponder(view.notesView)
         default: break
         }
-        return
     }
     guard let code = input.code, let characters = input.characters else { return }
     var modifiers = NSEvent.ModifierFlags()
@@ -54,6 +53,22 @@ private func deliverInput(_ input: PreviewInput, to view: PreviewController) {
         context: nil, characters: characters, charactersIgnoringModifiers: characters,
         isARepeat: false, keyCode: code)
     else { return }
+    // Ein nicht aktivierendes Panel ist nicht verlässlich das Schlüsselfenster.
+    // AppKit findet dann bei synthetischen Menübefehlen kein Textfeld als Ziel.
+    // Nur im Hintergrundtest das Ziel an den lokalen First Responder binden.
+    var targetedItems: [NSMenuItem] = []
+    if input.command == true, window.styleMask.contains(.nonactivatingPanel),
+        let responder = window.firstResponder as? NSTextView
+    {
+        for item in NSApp.mainMenu?.items.flatMap({ $0.submenu?.items ?? [] }) ?? []
+        where item.target == nil && (item.action == #selector(NSText.copy(_:))
+            || item.action == #selector(NSText.selectAll(_:)))
+        {
+            item.target = responder
+            targetedItems.append(item)
+        }
+    }
+    defer { for item in targetedItems { item.target = nil } }
     // Anders als globale Tastaturevents bleibt dieser AppKit-Event in der Test-App.
     if !window.performKeyEquivalent(with: event)
         && !(input.command == true && NSApp.mainMenu?.performKeyEquivalent(with: event) == true)
@@ -180,7 +195,7 @@ private final class PreviewSelfTest: NSObject, NSApplicationDelegate {
             view.update(.success(UndoStatus(version: 1, undo_available: true, pending_valid: true)))
             NSApp.mainMenu!.update()
             let item = NSApp.mainMenu!.items.first?.submenu?.items.first
-            precondition(item?.title == "Einstellungen…" && item?.keyEquivalentModifierMask == .command)
+            precondition(item?.title == (ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] == "de" ? "Einstellungen…" : "Settings…") && item?.keyEquivalentModifierMask == .command)
             deliverInput(PreviewInput(id: 1, code: 43, characters: ",", command: true), to: view)
             let deadline = Date().addingTimeInterval(3)
             while !FileManager.default.fileExists(atPath: marker.path) && Date() < deadline {
@@ -199,10 +214,12 @@ private final class PreviewSelfTest: NSObject, NSApplicationDelegate {
     private func run() {
         try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         testSettings()
+        let german = ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] == "de"
         let text =
             "# Vorschau mit Unicode ☀\n\n- Ein Listenpunkt\n- Noch ein Punkt\n\n```sh\nprintf '%s' \\\n  '\\# unverändert'\n```\n\n[Beispiellink](https://example.invalid/)\n"
-        let notes =
-            "Quelle: HTML\nZielformat: gfm\n\nmd-clip: Vereinfachung: 2 Tabellenzellen; Blockgrenzen und Umbrüche zusammengeführt.\nmd-clip: Vereinfachung: 1 Bild auf Alternativtext reduziert.\nWeitere Hinweise bleiben vollständig scrollbar."
+        let notes = german
+            ? "Quelle: HTML\nZielformat: gfm\n\nmd-clip: Vereinfachung: 2 Tabellenzellen; Blockgrenzen und Umbrüche zusammengeführt.\nmd-clip: Vereinfachung: 1 Bild auf Alternativtext reduziert.\nWeitere Hinweise bleiben vollständig scrollbar."
+            : "Source: HTML\nTarget format: gfm\n\nmd-clip: Simplified: 2 table cells; merged block boundaries and line breaks.\nmd-clip: Simplified: 1 image reduced to alt text.\nScroll to read more notes."
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             var result: PreviewAction?
             let view = PreviewController(text: text, notes: notes, background: true) { result = $0 }
@@ -210,6 +227,9 @@ private final class PreviewSelfTest: NSObject, NSApplicationDelegate {
             view.window.setContentSize(NSSize(width: 860, height: 660))
             precondition(!view.acceptButton.isEnabled && !view.undoButton.isEnabled)
             view.update(.success(UndoStatus(version: 1, undo_available: true, pending_valid: true)))
+            precondition(view.acceptButton.title == (german ? "Übernehmen" : "Apply"))
+            precondition(view.cancelButton.title == (german ? "Abbrechen" : "Cancel"))
+            precondition(view.textView.accessibilityLabel() == (german ? "Markdown-Ergebnis" : "Markdown output"))
             snapshot(view, name: appearance == .aqua ? "ready-light" : "ready-dark")
             precondition(view.acceptButton.isEnabled && view.undoButton.isEnabled)
             precondition(
@@ -222,7 +242,7 @@ private final class PreviewSelfTest: NSObject, NSApplicationDelegate {
             precondition(result == nil && !view.acceptButton.isEnabled && !view.undoButton.isEnabled)
             view.update(.failure(PreviewError.invalidStatus))
             precondition(
-                !view.acceptButton.isEnabled && view.statusLabel.stringValue.contains("fehlgeschlagen"))
+                !view.acceptButton.isEnabled && view.statusLabel.stringValue.contains(german ? "fehlgeschlagen" : "Could not check"))
             view.window.performClose(nil)
             precondition(result == .cancel && !view.window.isVisible)
         }

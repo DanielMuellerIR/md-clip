@@ -9,6 +9,12 @@ md-clip. Beim Einfügen erhältst du Markdown mit Überschriften, Links und
 Listen. Unter macOS und Windows 11 kannst du das Ergebnis vor dem Ersetzen
 in einem eigenen Fenster prüfen. Die Kommandozeile läuft auch unter Linux.
 
+Der aktuelle Quellstand verwendet bei deutscher Anzeigesprache Deutsch,
+sonst Englisch. Nach einer Änderung genügt ein Neustart von md-clip.
+Unter macOS und Linux prüft die CLI der Reihe nach `LC_ALL`, `LC_MESSAGES`
+und `LANG`. Für gleichbleibende Meldungen und Tabellenbeschriftungen in
+Skripten vor dem Start `MD_CLIP_LANGUAGE=de` oder `MD_CLIP_LANGUAGE=en` setzen.
+
 ## Downloads für 1.11.0
 
 | System | Installation |
@@ -138,7 +144,7 @@ Zwischenablage unverändert.
 In der Mac-Vorschau öffnet ⌘, die Einstellungen. Bei `ask` bricht die CLI
 ohne interaktives Terminal bei fehlender Sicherung mit Exit 4 ab. Leere oder
 fehlgeschlagene Konvertierungen und eine neue Kopie verhindern in jedem Modus
-das Ersetzen. Die Terminal-Vorschau übernimmt nach Eingabe von `ja`. [Undo-Vertrag und
+das Ersetzen. Die Terminal-Vorschau übernimmt nach Eingabe von `ja` (englisch `yes`). [Undo-Vertrag und
 Plattformgrenzen](docs/CLIPBOARD-UNDO.md)
 
 ## Dateien und stdin
@@ -179,7 +185,7 @@ HTML, RTF, Klartext. Bei erkanntem Microsoft-Word-HTML hat RTF Vorrang.
 | `--plain`, `-p` | Klartext ausgeben |
 | `--to gfm\|markdown\|commonmark` | Markdown-Dialekt wählen. Standard ist GFM. |
 | `--strict` | Bekannte Vereinfachungen und den Rückfall von fehlgeschlagenem Rich Text auf Klartext ablehnen |
-| `--tables reject\|text` | Komplexe Tabellen ablehnen oder mit deutschen Beschriftungen als Text darstellen |
+| `--tables reject\|text` | Komplexe Tabellen ablehnen oder mit lokalisierten Beschriftungen als Text darstellen |
 | `--images keep\|alt\|omit` | Gelesene Bildreferenzen erhalten, durch Alternativtext ersetzen oder entfernen |
 | `--notify`, `-n` | Erfolgsmeldung anzeigen |
 | `--help` | Vollständige Liste der Optionen und Kurzformen anzeigen |

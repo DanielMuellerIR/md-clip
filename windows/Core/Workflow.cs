@@ -25,7 +25,7 @@ public static class Workflow
             UseShellExecute = false, RedirectStandardInput = pipe, CreateNoWindow = true
         };
         start.ArgumentList.Add(action);
-        return Process.Start(start) ?? throw new ClipException(2, "md-clip-App konnte nicht starten.");
+        return Process.Start(start) ?? throw new ClipException(2, UiText.Pick("md-clip-App konnte nicht starten.", "Could not start the md-clip app."));
     }
 
     public static int Run(Options options, IInteraction ui)
@@ -38,14 +38,14 @@ public static class Workflow
             {
                 // Ein blockiertes HUD darf keinen schon erfolgten Schreibvorgang entwerten.
                 try { ui.Notify(notice); }
-                catch (Exception) { ui.Log("Die Einblendung ist nicht verfügbar."); }
+                catch (Exception) { ui.Log(UiText.Pick("Die Einblendung ist nicht verfügbar.", "The notification is unavailable.")); }
             }
         }
         void Undo(string? previewToken = null)
         {
             if (previewToken == null) ClipboardService.Undo();
             else ClipboardService.UndoPreview(previewToken);
-            const string text = "Ursprüngliche Clipboard-Formate wiederhergestellt.";
+            string text = UiText.Pick("Ursprüngliche Clipboard-Formate wiederhergestellt.", "Original clipboard formats restored.");
             Success(text, text);
         }
         if (options.Action == "undo") { Undo(); return 0; }
@@ -58,7 +58,7 @@ public static class Workflow
                 : new ClipboardInput(null, null, null, null, false);
             pending = input.Token;
             if (options.Replace && (string.IsNullOrEmpty(pending) || (!input.Secured && mode == "safe")))
-                throw new ClipException(1, "Die Zwischenablage konnte nicht vollständig gesichert werden.");
+                throw new ClipException(1, UiText.Pick("Die Zwischenablage konnte nicht vollständig gesichert werden.", "Could not back up all clipboard data."));
             byte[]? html = input.Html, rtf = input.Rtf, plain = input.Plain;
             if (!options.Clipboard)
             {
@@ -75,7 +75,7 @@ public static class Workflow
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                    throw new ClipException(1, "Eingabe konnte nicht gelesen werden.");
+                    throw new ClipException(1, UiText.Pick("Eingabe konnte nicht gelesen werden.", "Could not read the input."));
                 }
                 html = options.From == "html" ? data : null;
                 rtf = options.From == "rtf" ? data : null;
@@ -85,36 +85,36 @@ public static class Workflow
                 options.Tables, options.Strict, options.Verbose, message => { if (!options.Quiet) ui.Log(message); },
                 input.WordHtml, input.InvalidHtml);
             var bytes = result.Bytes;
-            string summary = result.Source == "plain" ? "Klartext übernommen" :
-                result.Notes.Length == 0 ? "Markdown erzeugt" : "Markdown erzeugt (siehe Hinweise)";
+            string summary = result.Source == "plain" ? UiText.Pick("Klartext übernommen", "Plain text preserved") :
+                result.Notes.Length == 0 ? UiText.Pick("Markdown erzeugt", "Markdown generated") : UiText.Pick("Markdown erzeugt (siehe Hinweise)", "Markdown generated (see notes)");
             if (!options.Replace)
             {
                 using var output = Console.OpenStandardOutput();
                 output.Write(bytes);
                 output.Flush();
-                Success(summary + " auf stdout.", summary + " auf stdout.");
+                Success(summary + UiText.Pick(" auf stdout.", " written to stdout."), summary + UiText.Pick(" auf stdout.", " written to stdout."));
                 return 0;
             }
 
             // Nur den vom Writer ergänzten Abschluss entfernen, niemals Klartext kürzen.
             if (result.Source != "plain" && bytes.Length > 0 && bytes[^1] == 10)
                 Array.Resize(ref bytes, bytes.Length - 1);
-            if (bytes.Length == 0) throw new ClipException(1, "Ergebnis ist leer. Zwischenablage bleibt unverändert.");
+            if (bytes.Length == 0) throw new ClipException(1, UiText.Pick("Ergebnis ist leer. Zwischenablage bleibt unverändert.", "The result is empty. The clipboard is unchanged."));
             if (bytes.Length > 64 * 1024 * 1024 || bytes.Contains((byte)0))
-                throw new ClipException(3, "Das Ergebnis ist zu groß oder enthält Nullzeichen.");
+                throw new ClipException(3, UiText.Pick("Das Ergebnis ist zu groß oder enthält Nullzeichen.", "The result is too large or contains null characters."));
             string text;
             try { text = new UTF8Encoding(false, true).GetString(bytes); }
-            catch (DecoderFallbackException) { throw new ClipException(3, "Das Ergebnis ist kein gültiger UTF-8-Text."); }
+            catch (DecoderFallbackException) { throw new ClipException(3, UiText.Pick("Das Ergebnis ist kein gültiger UTF-8-Text.", "The result is not valid UTF-8.")); }
             ClipboardService.ValidateText(text);
             if (options.Preview && !input.Secured)
-                ui.Log("Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Rücknahme nicht möglich.");
+                ui.Log(UiText.Pick("Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Rücknahme nicht möglich.", "You may lose the current clipboard contents. Undo is unavailable."));
             if (options.Preview && !ui.Confirm(bytes)) return 4;
             if (options.Window)
             {
-                string source = result.Source switch { "html" => "HTML", "rtf" => "RTF", _ => "Klartext" };
-                string target = result.Source == "plain" ? "Klartext (unverändert)" : options.To;
-                string notes = $"Quelle: {source}\nZielformat: {target}\n\n{result.Notes}";
-                if (!input.Secured) notes += "\nDer aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Rücknahme nicht möglich.";
+                string source = result.Source switch { "html" => "HTML", "rtf" => "RTF", _ => UiText.Pick("Klartext", "Plain text") };
+                string target = result.Source == "plain" ? UiText.Pick("Klartext (unverändert)", "Plain text (unchanged)") : options.To;
+                string notes = (UiText.German ? $"Quelle: {source}\nZielformat: {target}\n\n{result.Notes}" : $"Source: {source}\nTarget format: {target}\n\n{result.Notes}");
+                if (!input.Secured) notes += UiText.Pick("\nDer aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Rücknahme nicht möglich.", "\nYou may lose the current clipboard contents. Undo is unavailable.");
                 int decision = ui.Preview(text, notes.Trim(), pending!);
                 if (decision == 5)
                 {
@@ -123,7 +123,7 @@ public static class Workflow
                     return 0;
                 }
                 if (decision == 4) return 4;
-                if (decision != 0) throw new ClipException(3, "Vorschau fehlgeschlagen.");
+                if (decision != 0) throw new ClipException(3, UiText.Pick("Vorschau fehlgeschlagen.", "Preview failed."));
             }
             if (!input.Secured && mode == "ask")
             {
@@ -136,9 +136,9 @@ public static class Workflow
             }
             ClipboardService.Replace(pending!, text);
             pending = null;
-            var hint = input.Secured ? "Undo: md-clip --undo (zehn Minuten)." : "Rücknahme nicht möglich.";
-            Success($"{summary}. Zwischenablage ersetzt. {hint}",
-                input.Secured ? $"{summary}; im Clipboard." : $"{summary}. {hint}");
+            var hint = input.Secured ? UiText.Pick("Undo: md-clip --undo (zehn Minuten).", "Undo: md-clip --undo (within ten minutes).") : UiText.Pick("Rücknahme nicht möglich.", "Undo unavailable.");
+            Success((UiText.German ? $"{summary}. Zwischenablage ersetzt. {hint}" : $"{summary}. Clipboard contents replaced. {hint}"),
+                input.Secured ? (UiText.German ? $"{summary}; im Clipboard." : $"{summary} copied to the clipboard.") : $"{summary}. {hint}");
             return 0;
         }
         finally
@@ -146,7 +146,7 @@ public static class Workflow
             if (pending != null)
             {
                 try { ClipboardService.Cancel(pending); }
-                catch (Exception) { ui.Log("Vorbereitung konnte nicht freigegeben werden. Sie läuft automatisch ab."); }
+                catch (Exception) { ui.Log(UiText.Pick("Vorbereitung konnte nicht freigegeben werden. Sie läuft automatisch ab.", "Could not cancel the pending operation. It will expire automatically.")); }
             }
         }
     }

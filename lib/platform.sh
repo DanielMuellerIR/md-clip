@@ -117,7 +117,7 @@ undo_helper_path() {
 clip_undo_command() {
   local helper
   helper=$(undo_helper_path)
-  [ -x "$helper" ] || { err "Undo-Helfer fehlt (install.sh ausführen)."; return 2; }
+  [ -x "$helper" ] || { err "$(msg "Undo-Helfer fehlt (install.sh ausführen)." "Undo helper missing. Run install.sh.")"; return 2; }
   "$helper" "$@"
 }
 
@@ -206,8 +206,8 @@ check_dependencies() {
     case "$PLATFORM:$CLIP_BACKEND:$kind" in
       macos:*:read)
         case "$FROM" in
-          html) [ -x "$HTML_HELPER" ] || { err "HTML-Helper fehlt (install.sh ausführen)."; return 2; } ;;
-          rtf) [ -x "$RTF_HELPER" ] || { err "RTF-Helper fehlt (install.sh ausführen)."; return 2; } ;;
+          html) [ -x "$HTML_HELPER" ] || { err "$(msg "HTML-Helper fehlt (install.sh ausführen)." "HTML helper missing. Run install.sh.")"; return 2; } ;;
+          rtf) [ -x "$RTF_HELPER" ] || { err "$(msg "RTF-Helper fehlt (install.sh ausführen)." "RTF helper missing. Run install.sh.")"; return 2; } ;;
           plain) required=(pbpaste) ;;
           auto) ;; # Fehlende einzelne Flavor-Werkzeuge überspringen.
         esac ;;
@@ -217,18 +217,18 @@ check_dependencies() {
   fi
   for tool in ${required[@]+"${required[@]}"}; do
     command -v "$tool" >/dev/null 2>&1 || {
-      err "Fehlende Dependency: $tool"; return 2;
+      err "$(msg "Fehlende Dependency: $tool" "Missing dependency: $tool")"; return 2;
     }
   done
   case "$kind" in
     html|rtf)
       if ! pandoc_supports_sandbox; then
-        err "Das installierte pandoc kennt die Option --sandbox nicht. Bitte pandoc >= 2.15 installieren."
+        err "$(msg "Das installierte pandoc kennt die Option --sandbox nicht. Bitte pandoc >= 2.15 installieren." "The installed version of pandoc does not support --sandbox. Install pandoc 2.15 or later.")"
         return 2
       fi ;;
   esac
   if [ "$kind" = rtf ] && [ "$PLATFORM" = linux ] && ! pandoc_supports_rtf; then
-    err "Pandoc unterstützt das Eingabeformat RTF nicht. Bitte pandoc >= 2.15 installieren."
+    err "$(msg "Pandoc unterstützt das Eingabeformat RTF nicht. Bitte pandoc >= 2.15 installieren." "Pandoc does not support RTF input. Install pandoc 2.15 or later.")"
     return 2
   fi
 }
@@ -356,11 +356,24 @@ choose_undo_mode() {
   choice=$(osascript - "$1" <<'APPLESCRIPT'
 on run argv
     set modes to {"always", "ask", "safe"}
-    set titles to {"Immer konvertieren", "Nachfragen", "Sicherer Modus"}
+    set german to (system attribute "MD_CLIP_LANGUAGE") is "de"
+    if german then
+        set titles to {"Immer konvertieren", "Nachfragen", "Sicherer Modus"}
+        set heading to "md-clip – Einstellungen"
+        set question to "Wenn die Zwischenablage nicht vollständig gesichert werden kann:"
+        set saveTitle to "Speichern"
+        set cancelTitle to "Abbrechen"
+    else
+        set titles to {"Always replace", "Ask before replacing", "Cancel replacement"}
+        set heading to "md-clip – Settings"
+        set question to "If md-clip cannot back up all clipboard contents:"
+        set saveTitle to "Save"
+        set cancelTitle to "Cancel"
+    end if
     repeat with idx from 1 to 3
         if item idx of modes is item 1 of argv then set currentMode to item idx of titles
     end repeat
-    set picked to choose from list titles with title "md-clip – Einstellungen" with prompt "Wenn die Zwischenablage nicht vollständig gesichert werden kann:" default items {currentMode} OK button name "Speichern" cancel button name "Abbrechen"
+    set picked to choose from list titles with title heading with prompt question default items {currentMode} OK button name saveTitle cancel button name cancelTitle
     if picked is false then return "cancel"
     repeat with idx from 1 to 3
         if item idx of titles is item 1 of picked then return item idx of modes
@@ -377,26 +390,41 @@ APPLESCRIPT
 
 confirm_unsecured() {
   local answer warning
-  warning="Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Trotzdem ersetzen?"
+  warning="$(msg "Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Trotzdem ersetzen?" "You may lose the current clipboard contents. Replace them anyway?")"
   if [ "$PLATFORM" = macos ] && { [ "${MD_CLIP_GUI:-}" = 1 ] || [ "$NATIVE_PREVIEW" -eq 1 ]; }; then
     run_io_command osascript - "$warning" > "$WORK_DIR/answer" 2>/dev/null <<'APPLESCRIPT' || return 4
 on run argv
-    return button returned of (display dialog (item 1 of argv) with title "md-clip – Rücknahme nicht möglich" buttons {"Abbrechen", "Einmal ja", "Immer ja"} default button 1 cancel button 1 with icon caution)
+    if (system attribute "MD_CLIP_LANGUAGE") is "de" then
+        set heading to "md-clip – Rücknahme nicht möglich"
+        set choices to {"Abbrechen", "Einmal ja", "Immer ja"}
+    else
+        set heading to "md-clip – Undo Unavailable"
+        set choices to {"Cancel", "Just Once", "Always"}
+    end if
+    set clicked to button returned of (display dialog (item 1 of argv) with title heading buttons choices default button 1 cancel button 1 with icon caution)
+    if clicked is item 2 of choices then return "once"
+    if clicked is item 3 of choices then return "always"
+    return "cancel"
 end run
 APPLESCRIPT
     IFS= read -r answer < "$WORK_DIR/answer" || return 4
   else
     # Kein Wechsel zu /dev/tty bei umgeleiteter CLI, etwa aus einem Skript.
     if [ ! -t 0 ] || [ ! -t 2 ] || ! ( : < /dev/tty ) 2>/dev/null; then
-      err "Rücknahme nicht möglich. Für eine Ersetzung ohne Nachfrage --undo-mode always angeben."
+      err "$(msg "Rücknahme nicht möglich. Für eine Ersetzung ohne Nachfrage --undo-mode always angeben." "Undo unavailable. Use --undo-mode always to replace without confirmation.")"
       return 4
     fi
-    printf '%s\n[einmal/immer/Abbrechen] ' "$warning" >&2
+    msgf '%s\n[einmal/immer/Abbrechen] ' '%s\n[once/always/Cancel] ' "$warning" >&2
     IFS= read -r answer </dev/tty || return 4
+    case "$MD_CLIP_LANGUAGE:$answer" in
+      de:einmal|en:once) answer=once ;;
+      de:immer|en:always) answer=always ;;
+      *) return 4 ;;
+    esac
   fi
   case "$answer" in
-    'Einmal ja'|einmal) return 0 ;;
-    'Immer ja'|immer) save_undo_mode always || { err "Einstellung konnte nicht gespeichert werden."; return 2; } ;;
+    once) return 0 ;;
+    always) save_undo_mode always || { err "$(msg "Einstellung konnte nicht gespeichert werden." "Could not save the setting.")"; return 2; } ;;
     *) return 4 ;;
   esac
 }

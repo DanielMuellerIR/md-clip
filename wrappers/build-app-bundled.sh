@@ -254,6 +254,10 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array><string>en</string><string>de</string></array>
     <key>CFBundleName</key>
     <string>${APP_NAME}</string>
     <key>CFBundleDisplayName</key>
@@ -324,6 +328,23 @@ cp "$PANDOC_COPYRIGHT_CACHE" "$LIC_DIR/pandoc-COPYRIGHT.txt"
 cp "$SPARKLE_STAGE/LICENSE" "$LIC_DIR/Sparkle-LICENSE.txt"
 
 cat > "$LIC_DIR/README.txt" <<NOTE
+md-clip includes an unmodified pandoc binary (version ${PANDOC_VERSION})
+under the GNU General Public License (GPL). See pandoc-COPYRIGHT.txt.
+Source code: https://github.com/jgm/pandoc/tree/${PANDOC_VERSION}
+
+Written offer (GPL): The complete source code for this version of pandoc
+is available on request for at least three years. Contact the project
+via Issues or Discussions at DanielMuellerIR/md-clip on GitHub.
+
+md-clip includes the Sparkle update framework (version ${SPARKLE_VERSION},
+MIT license, see Sparkle-LICENSE.txt).
+Source code: https://github.com/sparkle-project/Sparkle
+
+md-clip itself uses the MIT license. The MIT and GPL components are
+distributed together as an aggregate.
+
+---
+
 md-clip enthält ein unverändert weiterverteiltes pandoc-Binary
 (Version ${PANDOC_VERSION}), veröffentlicht unter der GNU General
 Public License (GPL). Der vollständige Lizenztext steht in

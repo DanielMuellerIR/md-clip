@@ -21,18 +21,18 @@ public sealed class UpdateFeed
         string pem = File.ReadAllText(Path.Combine(directory, "update-public.pem")).Trim();
         if (!PemEncoding.TryFind(pem, out var fields) || pem[fields.Location] != pem ||
             pem[fields.Label] != "PUBLIC KEY")
-            throw new InvalidDataException("Öffentlicher Update-Schlüssel fehlt.");
+            throw new InvalidDataException(UiText.Pick("Öffentlicher Update-Schlüssel fehlt.", "Missing public update key."));
         using var verifier = RSA.Create();
         byte[] der = Convert.FromBase64String(pem[fields.Base64Data]);
         verifier.ImportSubjectPublicKeyInfo(der, out int consumed);
         if (consumed != der.Length || verifier.KeySize < 2048)
-            throw new InvalidDataException("Ungültiger RSA-Schlüssel.");
+            throw new InvalidDataException(UiText.Pick("Ungültiger RSA-Schlüssel.", "Invalid RSA key."));
         publicKey = verifier.ExportParameters(false);
         root = new Uri(File.ReadAllText(Path.Combine(directory, "update-url.txt")).Trim(), UriKind.Absolute);
         if ((root.Scheme != Uri.UriSchemeHttps && !(root.IsFile && !root.IsUnc && !requireHttps)) ||
             !root.IsWellFormedOriginalString() || root.Query.Length != 0 || root.Fragment.Length != 0 || root.UserInfo.Length != 0 ||
             !root.AbsolutePath.EndsWith('/'))
-            throw new InvalidDataException("Ungültige Updatequelle.");
+            throw new InvalidDataException(UiText.Pick("Ungültige Updatequelle.", "Invalid update source."));
     }
 
     private async Task Fetch(string name, Stream target, long limit)
@@ -45,7 +45,7 @@ public sealed class UpdateFeed
         int n;
         while ((n = await source.ReadAsync(buffer, timeout.Token)) > 0)
         {
-            if ((limit -= n) < 0) throw new InvalidDataException("Update zu groß.");
+            if ((limit -= n) < 0) throw new InvalidDataException(UiText.Pick("Update zu groß.", "Update too large."));
             await target.WriteAsync(buffer.AsMemory(0, n), timeout.Token);
         }
     }
@@ -61,12 +61,12 @@ public sealed class UpdateFeed
         verifier.ImportParameters(publicKey);
         if (!verifier.VerifyData(manifest.ToArray(), signature.ToArray(),
                 HashAlgorithmName.SHA256, RSASignaturePadding.Pss))
-            throw new InvalidDataException("Update-Signatur ungültig.");
+            throw new InvalidDataException(UiText.Pick("Update-Signatur ungültig.", "Invalid update signature."));
         var info = JsonSerializer.Deserialize<UpdateInfo>(manifest.ToArray());
         if (info == null || info.Architecture != Architecture || !Version.TryParse(info.Version, out var version)
             || version.ToString() != info.Version || version.Build < 0 || version.Revision >= 0
             || info.Sha256 is not { Length: 64 } || !info.Sha256.All(Uri.IsHexDigit))
-            throw new InvalidDataException("Update-Metadaten ungültig.");
+            throw new InvalidDataException(UiText.Pick("Update-Metadaten ungültig.", "Invalid update metadata."));
         return version > installed ? info : null;
     }
 
@@ -80,7 +80,7 @@ public sealed class UpdateFeed
             await Fetch(name, target, 512L * 1024 * 1024);
             target.Position = 0;
             if (!CryptographicOperations.FixedTimeEquals(await SHA256.HashDataAsync(target), Convert.FromHexString(info.Sha256)))
-                throw new InvalidDataException("Update-Prüfsumme ungültig.");
+                throw new InvalidDataException(UiText.Pick("Update-Prüfsumme ungültig.", "Invalid update checksum."));
             return path;
         }
         catch

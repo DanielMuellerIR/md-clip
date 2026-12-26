@@ -10,6 +10,11 @@ case "$_MD_CLIP_LIB_DIR" in
   /*) ;;
   *) _MD_CLIP_LIB_DIR="$PWD/$_MD_CLIP_LIB_DIR" ;;
 esac
+# Fixtures und Benchmarks laden die Pipeline auch ohne den CLI-Einstieg.
+if ! declare -F select_language >/dev/null; then
+  # shellcheck source=language.sh
+  source "$_MD_CLIP_LIB_DIR/language.sh"
+fi
 
 preprocess_html() {
   perl "$_MD_CLIP_LIB_DIR/preprocess-html.pl" html
@@ -34,7 +39,7 @@ tidy_markdown() {
   case "$target_format" in
     gfm|markdown|commonmark) ;;
     *)
-      printf 'tidy_markdown: unbekanntes Zielformat: %s\n' "$target_format" >&2
+      msgf 'tidy_markdown: unbekanntes Zielformat: %s\n' 'tidy_markdown: unknown target format: %s\n' "$target_format" >&2
       return 2
       ;;
   esac
@@ -89,7 +94,7 @@ html_to_markdown() {
 convert_html() {
   local target_format="${1:-gfm}"
   if declare -F vlog >/dev/null 2>&1; then
-    vlog "Pfad: HTML → pandoc"
+    vlog "$(msg "Pfad: HTML → pandoc" "Path: HTML → pandoc")"
   fi
   preprocess_html | html_to_markdown "$target_format"
 }
@@ -97,7 +102,7 @@ convert_html() {
 convert_rtf() {
   local target_format="${1:-gfm}"
   if declare -F vlog >/dev/null 2>&1; then
-    vlog "Pfad: RTF → HTML → pandoc"
+    vlog "$(msg "Pfad: RTF → HTML → pandoc" "Path: RTF → HTML → pandoc")"
   fi
   rtf_to_html | preprocess_rtf_html | html_to_markdown "$target_format"
 }

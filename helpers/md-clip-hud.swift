@@ -4,7 +4,7 @@ import AppKit
 // den macOS keine Berechtigung für Mitteilungen anfragt.
 let arguments = CommandLine.arguments
 guard arguments.count == 2, !arguments[1].isEmpty else {
-    FileHandle.standardError.write(Data("Aufruf: md-clip-hud <Meldungstext>\n".utf8))
+    FileHandle.standardError.write(Data((ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] == "de" ? "Aufruf: md-clip-hud <Meldungstext>\n" : "Usage: md-clip-hud <message>\n").utf8))
     exit(64)
 }
 let message = arguments[1]

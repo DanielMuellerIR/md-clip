@@ -928,17 +928,83 @@ struct ClipboardUndo {
                     print(reply.unsecured == true ? "unsecured:\(token)" : token)
                 }
                 if let message = reply.message {
-                    FileHandle.standardError.write(Data((message + "\n").utf8))
+                    FileHandle.standardError.write(Data((undoMessage(message) + "\n").utf8))
                 }
                 exit(Int32(reply.status))
             }
         } catch let error as Failure {
-            FileHandle.standardError.write(Data((error.message + "\n").utf8))
+            FileHandle.standardError.write(Data((undoMessage(error.message) + "\n").utf8))
             exit(Int32(error.status))
         } catch {
-            FileHandle.standardError.write(Data("Der Undo-Helfer konnte nicht gestartet werden.\n".utf8))
+            FileHandle.standardError.write(Data((ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] == "de" ? "Der Undo-Helfer konnte nicht gestartet werden.\n" : "Could not start the undo helper.\n").utf8))
             exit(2)
         }
         exit(0)
+    }
+}
+
+// Der Dienst kann älter sein oder unter einer anderen Sprache laufen.
+// Nur am CLI-Ausgang übersetzen, damit die Protokollantworten stabil bleiben.
+private func undoMessage(_ message: String) -> String {
+    guard ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] != "de" else { return message }
+    switch message {
+    case "Das private macOS-Temporärverzeichnis ist nicht verfügbar.": return "The private macOS temporary directory is unavailable."
+    case "Der Undo-Helfer konnte nicht gefunden werden.": return "Cannot find the undo helper."
+    case "Der private Undo-Dienstordner konnte nicht angelegt werden.": return "Cannot create the private undo service directory."
+    case "Der Undo-Dienstordner ist nicht sicher zugänglich.": return "Cannot safely access the undo service directory."
+    case "Der Undo-Dienstsocket ist nicht sicher zugänglich.": return "Cannot safely access the undo service socket."
+    case "Der Undo-Dienstpfad ist zu lang.": return "The undo service path is too long."
+    case "Der Undo-Dienstsocket konnte nicht angelegt werden.": return "Cannot create the undo service socket."
+    case "Der Undo-Dienstsocket konnte nicht eingerichtet werden.": return "Cannot configure the undo service socket."
+    case "Der Undo-Dienst wurde beendet.": return "The undo service stopped."
+    case "Die Undo-Anfrage hat das Zeitlimit überschritten.": return "The undo request timed out."
+    case "Die Undo-Verbindung wurde unterbrochen.": return "The connection to the undo service was interrupted."
+    case "Die Undo-Anfrage ist zu groß oder ungültig.": return "The undo request is too large or invalid."
+    case "Die Undo-Anfrage ist ungültig.": return "Invalid undo request."
+    case "Die Undo-Anfrage ist zu groß.": return "The undo request is too large."
+    case "Das Clipboard wurde während der Sicherung geändert.": return "The clipboard changed during backup."
+    case "Ein Clipboard-Element bietet keine sicherbaren Formate an.": return "A clipboard item has no formats that can be backed up."
+    case "Das Clipboard enthält ein Dateiversprechen, das nicht vollständig gesichert werden kann.": return "The clipboard contains a file promise that cannot be fully backed up."
+    case "Das Clipboard enthält mehr als 128 Formate.": return "The clipboard contains more than 128 formats."
+    case "Ein Clipboard-Element bietet denselben Formatnamen mehrfach an.": return "A clipboard item lists the same format more than once."
+    case "Ein Clipboard-Format konnte nicht vollständig gelesen werden.": return "A clipboard format could not be read in full."
+    case "Das Clipboard ist größer als 64 MiB.": return "The clipboard exceeds 64 MiB."
+    case "Ein Clipboard-Format konnte nicht vollständig vorbereitet werden.": return "A clipboard format could not be fully prepared."
+    case "Der Clipboard-Zustand fehlt.": return "Missing clipboard state."
+    case "Der Ersatztext ist kein gültiger UTF-8-Text oder zu groß.": return "The replacement text is too large or is not valid UTF-8."
+    case "Die Clipboard-Sicherung fehlt.": return "The clipboard backup is missing."
+    case "Die Clipboard-Sicherung enthält doppelte Formatnamen.": return "The clipboard backup contains duplicate format names."
+    case "Das Clipboard wurde inzwischen geändert; Undo ist nicht mehr verfügbar.": return "The clipboard changed. Undo is no longer available."
+    case "Das Clipboard wurde während des Schreibens geändert; Undo ist nicht mehr verfügbar.": return "The clipboard changed while writing. Undo is no longer available."
+    case "Das Clipboard konnte nicht vollständig geschrieben werden.": return "Could not write all clipboard data."
+    case "Die Clipboard-Veröffentlichung konnte nicht bestätigt werden.": return "Could not verify that the clipboard was updated."
+    case "Das Clipboard wurde nicht vollständig veröffentlicht.": return "Only part of the clipboard data was published."
+    case "Der Undo-Befehl ist ungültig.": return "Invalid undo command."
+    case "Das Ergebnis des Clipboard-Workers ist zu groß.": return "The clipboard worker returned too much data."
+    case "Ein Clipboard-Format hat das Zeitlimit überschritten; das Clipboard bleibt unverändert, sofern noch kein Schreiben begonnen hatte.": return "A clipboard format timed out. The clipboard is unchanged unless writing had already started."
+    case "Der Clipboard-Worker konnte nicht abgeschlossen werden.": return "The clipboard worker could not finish."
+    case "Der Clipboard-Worker lieferte kein vollständiges Ergebnis.": return "The clipboard worker returned an incomplete result."
+    case "Der Clipboard-Worker lieferte keinen Änderungszähler.": return "The clipboard worker did not return a change count."
+    case "Die Undo-Dienstsperre ist nicht zugänglich.": return "Cannot access the undo service lock."
+    case "Die Undo-Dienstsperre ist unsicher.": return "The undo service lock is unsafe."
+    case "Der alte Undo-Dienstsocket konnte nicht entfernt werden.": return "Cannot remove the old undo service socket."
+    case "Der Undo-Dienst konnte nicht gestartet werden.": return "Cannot start the undo service."
+    case "Der Undo-Client gehört einem anderen Benutzer.": return "The undo client belongs to another user."
+    case "Eine Clipboard-Sicherung ist bereits in Vorbereitung.": return "A clipboard backup is already in progress."
+    case "Die macOS-Sitzung für den Clipboard-Zugriff ist nicht verfügbar.": return "The macOS session for clipboard access is unavailable."
+    case "Das Clipboard konnte nicht gesichert werden.": return "Could not back up the clipboard."
+    case "Die vorbereitete Clipboard-Sicherung ist nicht mehr verfügbar.": return "The prepared clipboard backup is no longer available."
+    case "Das Clipboard konnte nicht ersetzt werden.": return "Could not replace the clipboard contents."
+    case "Undo ist nicht mehr verfügbar.": return "Undo is no longer available."
+    case "Das Clipboard konnte nicht wiederhergestellt werden.": return "Could not restore the clipboard."
+    case "Der Undo-Dienst konnte die Anfrage nicht verarbeiten.": return "The undo service could not process the request."
+    case "Der Undo-Dienstordner ist nicht zugänglich.": return "Cannot access the undo service directory."
+    case "Der Undo-Dienstsocket ist nicht zugänglich.": return "Cannot access the undo service socket."
+    case "Der Undo-Dienst ist nicht verfügbar.": return "The undo service is unavailable."
+    case "Der Undo-Dienst gehört einem anderen Benutzer.": return "The undo service belongs to another user."
+    case "Der Ersatztext ist größer als 64 MiB oder nicht lesbar.": return "The replacement text exceeds 64 MiB or cannot be read."
+    case "Aufruf: clipboard-undo prepare | prepare-optional | replace TOKEN | cancel TOKEN | undo | available | diagnose | status [TOKEN] | stop": return "Usage: clipboard-undo prepare | prepare-optional | replace TOKEN | cancel TOKEN | undo | available | diagnose | status [TOKEN] | stop"
+    case "Die Clipboard-Anfrage konnte nicht verarbeitet werden.": return "Could not process the clipboard request."
+    default: return message
     }
 }

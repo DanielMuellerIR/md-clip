@@ -128,6 +128,18 @@ APPLESCRIPT
 show_error_dialog() { show_message_dialog "$1" error; }
 
 show_action_help() {
+  if [ "$MD_CLIP_LANGUAGE" = en ]; then
+    show_message_dialog "md-clip: Actions
+
+No argument or --convert: Convert clipboard contents to Markdown.
+--preview: Review Markdown in a window before replacing the clipboard contents.
+--undo: Undo the last replacement once.
+--settings: Choose what to do if undo is unavailable.
+--help: Show this help.
+
+Undo is available for ten minutes or until you copy again. Use open -n for app shortcuts so each invocation runs a separate action." info
+    return
+  fi
   show_message_dialog "md-clip: Aktionen
 
 Ohne Argument oder mit --convert: Clipboard nach Markdown konvertieren.
@@ -171,7 +183,7 @@ APPLESCRIPT
     return 0
   fi
 
-  show_error_dialog "Der Kommandozeilen-Befehl konnte nicht in /usr/local/bin eingerichtet werden. Die Clipboard-Konvertierung läuft trotzdem weiter."
+  show_error_dialog "$(msg "Der Kommandozeilen-Befehl konnte nicht in /usr/local/bin eingerichtet werden. Die Clipboard-Konvertierung läuft trotzdem weiter." "Could not set up the command in /usr/local/bin. Clipboard conversion will continue.")"
   return 1
 }
 
@@ -179,12 +191,21 @@ APPLESCRIPT
 # Nutzers auf stdout aus. Bei „Später"/ESC kommt eine leere Zeichenkette.
 ask_install() {
   osascript <<'APPLESCRIPT' 2>/dev/null || true
+set german to (system attribute "MD_CLIP_LANGUAGE") is "de"
 tell application "System Events"
   activate
-  set msg to "Möchtest du zusätzlich den Kommandozeilen-Befehl md-clip einrichten?" & linefeed & linefeed & "Damit lässt sich md-clip auch in Skripten und im Terminal direkt aufrufen. Es wird ein Verweis in /usr/local/bin/ angelegt; macOS fragt dafür einmal nach dem Anmelde-Passwort."
+  if german then
+    set choices to {"Nicht mehr fragen", "Später", "Ja, einrichten"}
+    set msg to "Möchtest du zusätzlich den Kommandozeilen-Befehl md-clip einrichten?" & linefeed & linefeed & "Damit lässt sich md-clip auch in Skripten und im Terminal direkt aufrufen. Es wird ein Verweis in /usr/local/bin/ angelegt; macOS fragt dafür einmal nach dem Anmelde-Passwort."
+  else
+    set choices to {"Don’t Ask Again", "Later", "Set Up"}
+    set msg to "Set up the md-clip command as well?" & linefeed & linefeed & "You can then run md-clip in Terminal and scripts. macOS will ask for your login password once to create a link in /usr/local/bin/."
+  end if
   try
-    set theResult to display dialog msg buttons {"Nicht mehr fragen", "Später", "Ja, einrichten"} default button "Ja, einrichten" cancel button "Später" with title "md-clip" with icon note
-    return button returned of theResult
+    set clicked to button returned of (display dialog msg buttons choices default button 3 cancel button 2 with title "md-clip" with icon note)
+    if clicked is item 3 of choices then return "install"
+    if clicked is item 1 of choices then return "decline"
+    return ""
   on error
     return ""
   end try
@@ -200,12 +221,20 @@ ask_move_first() {
   osascript - "$BUNDLE_DIR" <<'APPLESCRIPT' 2>/dev/null || true
 on run arguments
 set bundlePath to item 1 of arguments
+set german to (system attribute "MD_CLIP_LANGUAGE") is "de"
 tell application "System Events"
   activate
-  set msg to "md-clip läuft gerade nicht aus dem Ordner Programme." & linefeed & linefeed & "Aktueller Ort:" & linefeed & bundlePath & linefeed & linefeed & "Bitte ziehe md-clip in den Ordner Programme und starte es von dort. So bleibt die App auch nach dem Auswerfen des Installations-Fensters erreichbar, und der optionale Kommandozeilen-Befehl kann eingerichtet werden."
+  if german then
+    set revealTitle to "Im Finder zeigen"
+    set msg to "md-clip läuft gerade nicht aus dem Ordner Programme." & linefeed & linefeed & "Aktueller Ort:" & linefeed & bundlePath & linefeed & linefeed & "Bitte ziehe md-clip in den Ordner Programme und starte es von dort. So bleibt die App auch nach dem Auswerfen des Installations-Fensters erreichbar, und der optionale Kommandozeilen-Befehl kann eingerichtet werden."
+  else
+    set revealTitle to "Show in Finder"
+    set msg to "md-clip is running outside the Applications folder." & linefeed & linefeed & "Current location:" & linefeed & bundlePath & linefeed & linefeed & "Drag md-clip to Applications and open it there. The app will remain available after you eject the disk image, and you can set up the optional command-line tool."
+  end if
   try
-    set theResult to display dialog msg buttons {"OK", "Im Finder zeigen"} default button "OK" with title "md-clip" with icon note
-    return button returned of theResult
+    set theResult to display dialog msg buttons {"OK", revealTitle} default button "OK" with title "md-clip" with icon note
+    if button returned of theResult is revealTitle then return "reveal"
+    return ""
   on error
     return ""
   end try
@@ -236,7 +265,7 @@ launcher_main() {
   # Vor Setup-Dialogen und Clipboard-Zugriff entscheiden. LaunchServices kann
   # beim Finder-Start noch eine alte Prozessseriennummer übergeben.
   if [ "$#" -gt 1 ]; then
-    show_error_dialog "Nur eine App-Aktion erlaubt: --convert, --preview, --undo, --settings oder --help."
+    show_error_dialog "$(msg "Nur eine App-Aktion erlaubt: --convert, --preview, --undo, --settings oder --help." "Choose only one app action: --convert, --preview, --undo, --settings or --help.")"
     return 2
   fi
   case "${1:-}" in
@@ -247,17 +276,17 @@ launcher_main() {
     --help|-h) show_action_help; return 0 ;;
     *)
       if ! [[ "$1" =~ ^-psn_[0-9]+_[0-9]+$ ]]; then
-        show_error_dialog "Unbekannte App-Aktion. Erlaubt sind --convert, --preview, --undo, --settings und --help."
+        show_error_dialog "$(msg "Unbekannte App-Aktion. Erlaubt sind --convert, --preview, --undo, --settings und --help." "Unknown app action. Choose --convert, --preview, --undo, --settings or --help.")"
         return 2
       fi ;;
   esac
   if [ ! -x "$BUNDLE_CLI" ]; then
-    show_error_dialog "md-clip ist unvollständig: Der eingebettete Befehl fehlt oder ist nicht ausführbar. Bitte die App neu installieren."
+    show_error_dialog "$(msg "md-clip ist unvollständig: Der eingebettete Befehl fehlt oder ist nicht ausführbar. Bitte die App neu installieren." "The embedded command is missing or not executable. Please reinstall md-clip.")"
     return 2
   fi
   if [ "$mode" = settings ]; then
     if diagnostic=$("$BUNDLE_CLI" --settings 2>&1); then return 0; else cli_status=$?; fi
-    show_error_dialog "Einstellungen konnten nicht geöffnet oder gespeichert werden.
+    show_error_dialog "$(msg "Einstellungen konnten nicht geöffnet oder gespeichert werden." "Could not open or save settings.")
 
 $diagnostic"
     return "$cli_status"
@@ -269,13 +298,15 @@ $diagnostic"
     else
       cli_status=$?
       if [ "$cli_status" -eq 1 ]; then
-        show_error_dialog "Keine gültige Rücknahme verfügbar.
+        show_error_dialog "$(msg "Keine gültige Rücknahme verfügbar.
 
-Eine Ersetzung lässt sich zehn Minuten lang, einmalig und nur bis zum nächsten Kopieren zurücknehmen.
+Eine Ersetzung lässt sich zehn Minuten lang, einmalig und nur bis zum nächsten Kopieren zurücknehmen." "Undo unavailable.
+
+You can undo a replacement once, within ten minutes and before copying again.")
 
 $diagnostic"
       else
-        show_error_dialog "Die Rücknahme ist fehlgeschlagen.
+        show_error_dialog "$(msg "Die Rücknahme ist fehlgeschlagen." "Undo failed.")
 
 $diagnostic"
       fi
@@ -287,7 +318,7 @@ $diagnostic"
       return 0
     else
       cli_status=$?
-      if [ "$cli_status" -ne 4 ]; then show_error_dialog "Die Vorschau konnte nicht abgeschlossen werden.
+      if [ "$cli_status" -ne 4 ]; then show_error_dialog "$(msg "Die Vorschau konnte nicht abgeschlossen werden." "Could not complete the preview.")
 
 $diagnostic"; fi
       return "$cli_status"
@@ -299,10 +330,10 @@ $diagnostic"; fi
     install-ok)
       answer="$(ask_install)"
       case "$answer" in
-        "Ja, einrichten")
+        install)
           install_cli || true
           ;;
-        "Nicht mehr fragen")
+        decline)
           defaults write "$BUNDLE_ID" CliInstallDeclined -bool true
           ;;
         *)
@@ -313,7 +344,7 @@ $diagnostic"; fi
       ;;
     move-first)
       answer="$(ask_move_first)"
-      if [ "$answer" = "Im Finder zeigen" ]; then
+      if [ "$answer" = reveal ]; then
         # Bundle im Finder selektieren, damit der Nutzer es direkt
         # rüberziehen kann.
         open -R "$BUNDLE_DIR" >/dev/null 2>&1 || true
@@ -335,6 +366,19 @@ $diagnostic"; fi
 
   return "$cli_status"
 }
+
+# Das Bundle enthält dieselben Sprachregeln wie die eigenständige CLI.
+language_file="$BUNDLE_DIR/Contents/Resources/bin/language.sh"
+if [ "${MD_CLIP_LAUNCHER_SOURCE_ONLY:-0}" = 1 ]; then
+  language_file="$(dirname "${BASH_SOURCE[0]}")/../lib/language.sh"
+fi
+if [ ! -s "$language_file" ] || [ ! -r "$language_file" ]; then
+  show_error_dialog "Please reinstall md-clip. / Bitte md-clip neu installieren."
+  exit 2
+fi
+# shellcheck source=../lib/language.sh
+source "$language_file"
+select_language app
 
 # Tests dürfen die Funktionen laden, ohne Dialoge oder das Bundle zu starten.
 if [ "${MD_CLIP_LAUNCHER_SOURCE_ONLY:-0}" != "1" ]; then

@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Core/UiText.cs" Link="UiText.cs" />
     <Compile Include="../../Core/UpdateFeed.cs" Link="UpdateFeed.cs" />
   </ItemGroup>
 </Project>

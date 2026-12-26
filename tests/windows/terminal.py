@@ -25,7 +25,8 @@ def test_preview(cli):
         # Die Nutzdaten kommen separat über stdin.
         with os.fdopen(os.open("CONIN$", os.O_RDWR | os.O_BINARY), "rb", buffering=0) as console:
             handle = msvcrt.get_osfhandle(console.fileno())
-            for answer, expected in (("nein", 4), ("ja", 0)):
+            for language, answer, expected in (("de", "nein", 4), ("de", "ja", 0),
+                                               ("en", "ja", 4), ("en", "yes", 0)):
                 events = b"".join(
                     struct.pack("<H2xiHHHHI", 1, pressed, 1, ord(char.upper()), 0, ord(char), 0)
                     for char in answer + "\r" for pressed in (1, 0)
@@ -36,7 +37,7 @@ def test_preview(cli):
                 if count.value != len(events) // 20:
                     raise RuntimeError("Die Konsole hat nicht alle Tasten angenommen.")
                 result = subprocess.run([cli, "--stdin", "--plain", "--replace", "--preview", "--quiet"],
-                                        input=replacement, timeout=15)
+                                        input=replacement, timeout=15, env=dict(os.environ, MD_CLIP_LANGUAGE=language))
                 if result.returncode != expected:
                     raise RuntimeError(f"Vorschau {answer} lieferte {result.returncode} statt {expected}.")
                 current = subprocess.check_output([cli, "--plain", "--quiet"], timeout=15)

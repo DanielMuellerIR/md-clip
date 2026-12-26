@@ -7,6 +7,6 @@ if let rtf = NSPasteboard.general.string(forType: .rtf),
     FileHandle.standardOutput.write(Data(rtf.utf8))
     exit(0)
 } else {
-    FileHandle.standardError.write(Data("Kein RTF auf dem Clipboard.\n".utf8))
+    FileHandle.standardError.write(Data((ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] == "de" ? "Kein RTF auf dem Clipboard.\n" : "No RTF on the clipboard.\n").utf8))
     exit(1)
 }

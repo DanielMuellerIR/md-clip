@@ -39,7 +39,7 @@ Das bisherige Undo bleibt bei einem abgelehnten Versuch erhalten.
   „Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen.
   Trotzdem ersetzen?“ **Einmal ja** gilt für diesen Vorgang. **Immer ja** speichert
   `always`. Abbrechen und Schließen schreiben nichts (Exit 4). Im Terminal
-  gelten `einmal` und `immer`. Bei umgeleitetem stdin oder stderr bricht die
+  gelten `einmal` und `immer`, auf Englisch `once` und `always`. Bei umgeleitetem stdin oder stderr bricht die
   reine CLI die Rückfrage ohne Warten mit Exit 4 ab.
 
 `--set-undo-mode always|ask|safe` speichert die Wahl für folgende Aufrufe.

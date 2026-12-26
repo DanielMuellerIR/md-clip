@@ -2,6 +2,7 @@
 """Datei- und stdin-Vertrag prüfen: py tests/windows/cli.py PFAD_ZUR_MD_CLIP_EXE."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -30,10 +31,11 @@ class WindowsCliTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
 
-    def cli(self, *args, data=b"", status=0):
+    def cli(self, *args, data=b"", status=0, language="de"):
         result = subprocess.run(
             [str(EXECUTABLE), *map(str, args)],
             input=data,
+            env=dict(os.environ, MD_CLIP_LANGUAGE=language),
             capture_output=True,
             cwd=self.directory,
             timeout=30,
@@ -49,6 +51,14 @@ class WindowsCliTests(unittest.TestCase):
 
     def html(self, source, *args, status=0):
         return self.cli("--stdin", "--from", "html", *args, data=source, status=status)
+
+    def test_english(self):
+        self.assertIn(b"convert formatted text", self.cli("--help", language="en").stdout)
+        self.assertIn(b"Capabilities:", self.cli("--doctor", language="en").stdout)
+        self.assertIn(b"Unknown argument", self.cli("--unknown", language="en", status=2).stderr)
+        table = self.cli("--stdin", "--from", "html", "--tables", "text", data=SPANNED, language="en")
+        self.assertIn(b"Table 1", table.stdout)
+        self.assertIn(b"1 table rendered as labeled text", table.stderr)
 
     def test_help_version_and_diagnose(self):
         help_text = self.cli("-h").stdout

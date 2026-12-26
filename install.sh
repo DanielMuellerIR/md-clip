@@ -17,23 +17,26 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-# Derselbe Fähigkeitscheck wie im Produkt, ohne Versionsstrings zu raten.
-# shellcheck source=lib/pipeline.sh
-source "$SCRIPT_DIR/lib/pipeline.sh"
-
 # Pfade im Projekt.
 MAIN_SCRIPT="bin/md-clip"
 
 # --- Plattform erkennen (spiegelt bin/md-clip) ---
+# shellcheck source=lib/language.sh
+source "$SCRIPT_DIR/lib/language.sh"
 case "$(uname -s)" in
   Darwin) PLATFORM="macos" ;;
   Linux)  PLATFORM="linux" ;;
   *)
-    echo "FEHLER: Nicht unterstützte Plattform: $(uname -s)"
-    echo "       md-clip läuft auf macOS und Linux."
+    echo "$(msgf "FEHLER: Nicht unterstützte Plattform: %s" "ERROR: Unsupported platform: %s" "$(uname -s)")"
+    echo "$(msg "       md-clip läuft auf macOS und Linux." "       md-clip runs on macOS and Linux.")"
     exit 2
     ;;
 esac
+select_language "$PLATFORM"
+
+# Derselbe Fähigkeitscheck wie im Produkt, ohne Versionsstrings zu raten.
+# shellcheck source=lib/pipeline.sh
+source "$SCRIPT_DIR/lib/pipeline.sh"
 
 # Default-Installationsziel. Kann per Env-Variable überschrieben werden,
 # z.B. INSTALL_PREFIX=~/bin ./install.sh
@@ -61,38 +64,38 @@ check_install_target() {
     if [ "$CURRENT_TARGET" != "$ABS_MAIN" ] && [ -e "$INSTALL_TARGET" ]; then
       case "$CURRENT_TARGET" in
         */md-clip.app/Contents/Resources/bin/md-clip)
-          echo "ABBRUCH: md-clip ist bereits über die installierte App eingerichtet:"
+          echo "$(msg "ABBRUCH: md-clip ist bereits über die installierte App eingerichtet:" "STOP: md-clip is already set up through the installed app:")"
           echo "         $INSTALL_TARGET → $CURRENT_TARGET"
           echo
-          echo "         ./install.sh ist nur für die CLI direkt aus diesem Git-Clone gedacht"
-          echo "         und wird für die App oder Sparkle-Updates nicht benötigt."
+          echo "$(msg "         ./install.sh ist nur für die CLI direkt aus diesem Git-Clone gedacht" "      ./install.sh is only for the CLI in this Git checkout.")"
+          echo "$(msg "         und wird für die App oder Sparkle-Updates nicht benötigt." "      The app and Sparkle updates do not need it.")"
           echo
-          echo "         App jetzt manuell auf Updates prüfen:"
+          echo "$(msg "         App jetzt manuell auf Updates prüfen:" "      To check for app updates manually, run:")"
           echo "           md-clip --check-updates"
           echo
-          echo "         Ziel bleibt unverändert."
+          echo "$(msg "         Ziel bleibt unverändert." "      Destination unchanged.")"
           ;;
         *)
-          echo "FEHLER: Der Befehl md-clip gehört bereits zu einer anderen Installation:"
+          echo "$(msg "FEHLER: Der Befehl md-clip gehört bereits zu einer anderen Installation:" "ERROR: The md-clip command already belongs to another installation:")"
           echo "        $INSTALL_TARGET → $CURRENT_TARGET"
-          echo "        Ziel bleibt unverändert."
+          echo "$(msg "        Ziel bleibt unverändert." "       Destination unchanged.")"
           ;;
       esac
       exit 2
     fi
   elif [ -e "$INSTALL_TARGET" ]; then
-    echo "FEHLER: Installationsziel ist bereits eine Datei oder ein Verzeichnis:"
+    echo "$(msg "FEHLER: Installationsziel ist bereits eine Datei oder ein Verzeichnis:" "ERROR: The installation target is already a file or directory:")"
     echo "        $INSTALL_TARGET"
-    echo "        Ziel bleibt unverändert."
+    echo "$(msg "        Ziel bleibt unverändert." "       Destination unchanged.")"
     exit 2
   fi
 }
 
-echo "==> md-clip-CLI direkt aus dem Git-Clone installieren"
-echo "    Projekt:   $SCRIPT_DIR"
-echo "    Plattform: $PLATFORM"
-echo "    Ziel:      $INSTALL_TARGET"
-echo "    App:       wird von diesem Skript nicht installiert"
+echo "$(msg "==> md-clip-CLI direkt aus dem Git-Clone installieren" "==> Install the md-clip CLI from this Git checkout")"
+echo "$(msg "    Projekt:   $SCRIPT_DIR" "    Project:   $SCRIPT_DIR")"
+echo "$(msg "    Plattform: $PLATFORM" "    Platform:  $PLATFORM")"
+echo "$(msg "    Ziel:      $INSTALL_TARGET" "    Target:    $INSTALL_TARGET")"
+echo "$(msg "    App:       wird von diesem Skript nicht installiert" "    App:       this script does not install the app")"
 echo
 
 check_install_target
@@ -105,21 +108,21 @@ command -v pandoc >/dev/null 2>&1 || missing+=("pandoc")
 command -v perl   >/dev/null 2>&1 || missing+=("perl")
 
 if [ "$PLATFORM" = "linux" ]; then
-  command -v python3 >/dev/null 2>&1 || missing+=("python3 (vollständiges Undo)")
+  command -v python3 >/dev/null 2>&1 || missing+=("$(msg 'python3 (vollständiges Undo)' 'python3 (full undo support)')")
   # Nur das Backend der laufenden Sitzung ist Pflicht. WAYLAND_DISPLAY ist
   # auch hier die Produkt-Weiche; DISPLAY wäre unter Wayland durch XWayland
   # häufig ebenfalls gesetzt und würde die falsche Abhängigkeit verlangen.
   if [ -n "${WAYLAND_DISPLAY:-}" ]; then
     if ! command -v wl-paste >/dev/null 2>&1; then
-      missing+=("wl-clipboard (Wayland-Sitzung; wl-paste)")
+      missing+=("$(msg 'wl-clipboard (Wayland-Sitzung; wl-paste)' 'wl-clipboard (Wayland session, wl-paste)')")
     fi
   else
-    command -v xclip >/dev/null 2>&1 || missing+=("xclip (X11-Sitzung)")
+    command -v xclip >/dev/null 2>&1 || missing+=("$(msg 'xclip (X11-Sitzung)' 'xclip (X11 session)')")
   fi
 fi
 
 if [ "${#missing[@]}" -gt 0 ]; then
-  echo "FEHLER: Fehlende Abhängigkeiten: ${missing[*]}"
+  echo "$(msg "FEHLER: Fehlende Abhängigkeiten: ${missing[*]}" "ERROR: Missing dependencies: ${missing[*]}")"
   echo
   if [ "$PLATFORM" = "macos" ]; then
     echo "       Installation: brew install pandoc"
@@ -135,9 +138,9 @@ if [ "${#missing[@]}" -gt 0 ]; then
 fi
 
 if [ "$PLATFORM" = "linux" ] && ! pandoc_supports_rtf; then
-  echo "FEHLER: Das installierte pandoc unterstützt das Eingabeformat RTF nicht."
-  echo "        Bitte pandoc >= 2.15 installieren; die Paketversion von"
-  echo "        Ubuntu 22.04 ist dafür zu alt."
+  echo "$(msg "FEHLER: Das installierte pandoc unterstützt das Eingabeformat RTF nicht." "ERROR: The installed version of pandoc does not support RTF input.")"
+  echo "$(msg "        Bitte pandoc >= 2.15 installieren; die Paketversion von" "       Install pandoc 2.15 or later. The version packaged with")"
+  echo "$(msg "        Ubuntu 22.04 ist dafür zu alt." "       Ubuntu 22.04 is too old.")"
   exit 2
 fi
 
@@ -145,11 +148,11 @@ fi
 # pandoc 2.15. Ohne die Prüfung liefe die Installation durch und erst die
 # erste Konvertierung schlüge fehl.
 if ! pandoc_supports_sandbox; then
-  echo "FEHLER: Das installierte pandoc kennt die Option --sandbox nicht."
-  echo "        Bitte pandoc >= 2.15 installieren."
+  echo "$(msg "FEHLER: Das installierte pandoc kennt die Option --sandbox nicht." "ERROR: The installed version of pandoc does not support --sandbox.")"
+  echo "$(msg "        Bitte pandoc >= 2.15 installieren." "       Install pandoc 2.15 or later.")"
   exit 2
 fi
-echo "✓ pandoc gefunden: $(pandoc --version | head -1)"
+echo "$(msgf "✓ pandoc gefunden: %s" "✓ Found pandoc: %s" "$(pandoc --version | head -1)")"
 
 # --- 2. Swift-Helper kompilieren (nur macOS) ---
 # Auf Linux gibt es kein NSPasteboard und damit nichts zu bauen — das
@@ -158,7 +161,7 @@ if [ "$PLATFORM" = "macos" ]; then
   # swiftc kommt mit den Xcode CommandLineTools (xcode-select --install).
   # Wenn kein swiftc da ist, geben wir einen klaren Hinweis.
   if ! command -v swiftc >/dev/null 2>&1; then
-    echo "FEHLER: swiftc nicht gefunden. Der macOS-Build benötigt Swift 6."
+    echo "$(msg "FEHLER: swiftc nicht gefunden. Der macOS-Build benötigt Swift 6." "ERROR: swiftc not found. The macOS build requires Swift 6.")"
     echo "       Installation: xcode-select --install"
     exit 2
   fi
@@ -170,16 +173,16 @@ if [ "$PLATFORM" = "macos" ]; then
     binary="helpers/$helper"
     if [ ! -x "$binary" ] || [ "helpers/$helper.swift" -nt "$binary" ] ||
       [ "helpers/$helper-main.swift" -nt "$binary" ] || [ wrappers/macos-helpers.sh -nt "$binary" ]; then
-      echo "==> Kompiliere $helper"
+      echo "$(msg "==> Kompiliere $helper" "==> Compiling $helper")"
       compile_macos_helper "$helper" "$binary" "$target"
       chmod +x "$binary"
     else
-      echo "✓ Helper-Binary ist aktuell: $binary"
+      echo "$(msg "✓ Helper-Binary ist aktuell: $binary" "✓ Helper binary is up to date: $binary")"
     fi
   done
 else
   "$SCRIPT_DIR/helpers/clipboard-undo-linux.py" dependencies || exit 2
-  echo "✓ Linux-Undo-Helfer und benötigte Bibliotheken verfügbar"
+  echo "$(msg "✓ Linux-Undo-Helfer und benötigte Bibliotheken verfügbar" "✓ Linux undo helper and required libraries are available")"
 fi
 
 # --- 3. Hauptskript ausführbar machen ---
@@ -194,14 +197,14 @@ if [ ! -d "$INSTALL_PREFIX" ]; then
   # nach sudo, um irgendwo im System ein Verzeichnis anzulegen.
   case "$INSTALL_PREFIX" in
     "$HOME"/*)
-      echo "==> Lege $INSTALL_PREFIX an"
+      echo "$(msg "==> Lege $INSTALL_PREFIX an" "==> Creating $INSTALL_PREFIX")"
       mkdir -p "$INSTALL_PREFIX"
       ;;
     *)
-      echo "FEHLER: Verzeichnis existiert nicht: $INSTALL_PREFIX"
-      echo "       Vorher gezielt anlegen, zum Beispiel:"
+      echo "$(msg "FEHLER: Verzeichnis existiert nicht: $INSTALL_PREFIX" "ERROR: Directory does not exist: $INSTALL_PREFIX")"
+      echo "$(msg "       Vorher gezielt anlegen, zum Beispiel:" "       Create it first, for example:")"
       echo "         sudo mkdir -p \"$INSTALL_PREFIX\""
-      echo "       oder INSTALL_PREFIX auf ein Verzeichnis im Benutzerordner setzen."
+      echo "$(msg "       oder INSTALL_PREFIX auf ein Verzeichnis im Benutzerordner setzen." "       or set INSTALL_PREFIX to a directory in your home folder.")"
       exit 2
       ;;
   esac
@@ -228,7 +231,7 @@ if [ -w "$INSTALL_PREFIX" ]; then
   fi
   ln -s "$ABS_MAIN" "$INSTALL_TARGET"
 else
-  echo "==> $INSTALL_PREFIX braucht sudo zum Schreiben"
+  echo "$(msg "==> $INSTALL_PREFIX braucht sudo zum Schreiben" "==> Writing to $INSTALL_PREFIX requires sudo")"
   if [ -L "$INSTALL_TARGET" ]; then
     sudo rm -f "$INSTALL_TARGET"
   fi
@@ -245,12 +248,12 @@ case ":$PATH:" in
   *":$INSTALL_PREFIX:"*) ;;
   *)
     echo
-    echo "HINWEIS: $INSTALL_PREFIX liegt nicht in deinem PATH."
-    echo "         Ergänze in ~/.bashrc bzw. ~/.zshrc:"
+    echo "$(msg "HINWEIS: $INSTALL_PREFIX liegt nicht in deinem PATH." "NOTE: $INSTALL_PREFIX is not in your PATH.")"
+    echo "$(msg "         Ergänze in ~/.bashrc bzw. ~/.zshrc:" "      Add this to ~/.bashrc or ~/.zshrc:")"
     echo "           export PATH=\"$INSTALL_PREFIX:\$PATH\""
     ;;
 esac
 
 echo
-echo "Fertig. Test:"
-echo "  printf '%s\\n' '<p>Hallo <b>Welt</b></p>' | md-clip --stdin --from html"
+echo "$(msg "Fertig. Test:" "Done. Try this command:")"
+echo "  printf '%s\\n' '<p>$(msg "Hallo <b>Welt</b>" "Hello <b>World</b>")</p>' | md-clip --stdin --from html"

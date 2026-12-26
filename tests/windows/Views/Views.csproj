@@ -9,6 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../windows/Core/UiText.cs" Link="UiText.cs" />
     <Compile Include="../../../windows/App/Views*.cs" Link="App/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -9,6 +9,12 @@ headings, links and lists into your editor. The macOS and Windows 11 apps let
 you preview the result before replacing the clipboard. The command-line tool
 also runs on Linux.
 
+The current source version uses German when the display language is German
+and English otherwise. Restart md-clip after changing languages. On macOS
+and Linux, the CLI checks `LC_ALL`, `LC_MESSAGES`, then `LANG`. To keep
+messages and generated table labels consistent across systems, set
+`MD_CLIP_LANGUAGE=en` or `MD_CLIP_LANGUAGE=de` before starting md-clip.
+
 ## Downloads for 1.11.0
 
 | System | Installation |
@@ -122,14 +128,16 @@ md-clip --get-undo-mode            # show the saved mode
 md-clip --replace --undo-mode safe # override for one operation
 ```
 
-The German confirmation dialog warns that the current clipboard contents
-may be lost. **Einmal ja** approves this replacement only. **Immer ja** saves
-`always`. **Abbrechen** leaves the clipboard unchanged.
+The confirmation dialog warns that the current clipboard contents
+may be lost. **Just Once** approves this replacement only. **Always** saves
+`always`. **Cancel** leaves the clipboard unchanged.
 
 On macOS, press Command-comma in the preview to open settings. In `ask` mode,
 the CLI exits with code 4 if confirmation is needed and the terminal is
 noninteractive. Empty or failed conversions and a detected new copy prevent
-replacement in all modes. Type `ja` to accept a terminal preview.
+replacement in all modes. Type `yes` to accept an English terminal preview
+or `ja` for German. If undo is unavailable, the English terminal prompt accepts
+`once` or `always`, and the German prompt accepts `einmal` or `immer`.
 [Undo and platform limits](docs/CLIPBOARD-UNDO.md)
 
 ## Files and stdin
@@ -168,7 +176,7 @@ to require a specific format. `--verbose` shows the conversion path and skipped 
 | `--plain`, `-p` | Output plain text |
 | `--to gfm\|markdown\|commonmark` | Select a Markdown dialect. The default is GFM. |
 | `--strict` | Reject known simplifications and fallback to plain text after rich text conversion fails |
-| `--tables reject\|text` | Reject complex tables or render them as text with German labels |
+| `--tables reject\|text` | Reject complex tables or render them as text with localized labels |
 | `--images keep\|alt\|omit` | Keep image references, substitute alt text or remove images |
 | `--notify`, `-n` | Show a success notification |
 | `--help` | List options and shortcuts |

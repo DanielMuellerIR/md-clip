@@ -12,6 +12,7 @@ from typing import Sequence
 from .backends import backend, dependencies, diagnose
 from .common import MAX_BYTES, READ_TIMEOUT, TOTAL_TIMEOUT, UndoError
 from .daemon import REQUEST_LENGTH, connect, private_directory, serve
+from .messages import localized
 from .state import status
 
 def client(entry: str, command: str, token: str = "") -> str:
@@ -97,7 +98,8 @@ def main(argv: Sequence[str]) -> int:
     try:
         if len(argv) < 2 or argv[1] not in commands:
             raise UndoError(
-                "Aufruf: clipboard-undo-linux.py dependencies|available|diagnose|status [TOKEN]|"
+                ("Aufruf: " if os.environ.get("MD_CLIP_LANGUAGE") == "de" else "Usage: ")
+                + "clipboard-undo-linux.py dependencies|available|diagnose|status [TOKEN]|"
                 "prepare|prepare-optional|replace TOKEN|cancel TOKEN|undo", 2,
             )
         command = argv[1]
@@ -108,9 +110,9 @@ def main(argv: Sequence[str]) -> int:
         if result:
             print(result)
     except UndoError as error:
-        print(str(error), file=sys.stderr)
+        print(localized(str(error)), file=sys.stderr)
         return error.code
     except (OSError, ValueError, KeyError, struct.error):
-        print("Clipboard-Undo-Dienst oder Sitzungsverbindung nicht verfügbar.", file=sys.stderr)
+        print(localized("Clipboard-Undo-Dienst oder Sitzungsverbindung nicht verfügbar."), file=sys.stderr)
         return 2
     return 0

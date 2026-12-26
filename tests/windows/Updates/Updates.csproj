@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../windows/Core/UiText.cs" Link="UiText.cs" />
     <Compile Include="../../../windows/Core/UpdateFeed.cs" Link="UpdateFeed.cs" />
   </ItemGroup>
 </Project>

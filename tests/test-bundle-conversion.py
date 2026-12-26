@@ -153,7 +153,7 @@ with tempfile.TemporaryDirectory(prefix='md-clip-bundle-') as temporary:
     assert not updater_marker.exists()
     run(['--check-updates'], executable=broken/'md-clip')
     assert updater_marker.read_text() == '--interactive\n'
-    for name in ('platform.sh', 'doctor.sh', 'conversion-report.sh', 'pipeline.sh'):
+    for name in ('language.sh', 'platform.sh', 'doctor.sh', 'conversion-report.sh', 'pipeline.sh'):
         for mode in ('missing', 'empty'):
             if mode == 'missing':
                 (broken/name).unlink()

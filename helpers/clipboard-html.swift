@@ -22,16 +22,16 @@ func decodeHTML(_ data: Data) -> String? {
 // Daten statt string(forType:) lesen: NSPasteboard garantiert für public.html
 // keine UTF-8-Kodierung. Damit bleiben auch UTF-16 mit BOM und Latin-1 lesbar.
 guard let data = NSPasteboard.general.data(forType: .html) else {
-    FileHandle.standardError.write(Data("Kein HTML auf dem Clipboard.\n".utf8))
+    FileHandle.standardError.write(Data((ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] == "de" ? "Kein HTML auf dem Clipboard.\n" : "No HTML on the clipboard.\n").utf8))
     exit(1)
 }
 guard let html = decodeHTML(data) else {
-    let message = "HTML auf dem Clipboard ist nicht dekodierbar (BOM passt nicht zum Inhalt).\n"
+    let message = (ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] == "de" ? "HTML auf dem Clipboard ist nicht dekodierbar (BOM passt nicht zum Inhalt).\n" : "Cannot decode clipboard HTML. The byte order mark does not match the content.\n")
     FileHandle.standardError.write(Data(message.utf8))
     exit(1)
 }
 guard html.range(of: #"\S"#, options: .regularExpression) != nil else {
-    FileHandle.standardError.write(Data("HTML auf dem Clipboard ist leer.\n".utf8))
+    FileHandle.standardError.write(Data((ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] == "de" ? "HTML auf dem Clipboard ist leer.\n" : "The HTML on the clipboard is empty.\n").utf8))
     exit(1)
 }
 

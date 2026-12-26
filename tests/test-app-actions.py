@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory(prefix='md-clip-actions-') as tmp:
     runtime = app / 'Contents/Resources/bin'
     tools = base / 'tools'
     for path in (macos, runtime, tools): path.mkdir(parents=True)
+    shutil.copy2(ROOT / 'lib/language.sh', runtime)
     launcher = macos / 'md-clip'
     source = (ROOT / 'wrappers/launcher.sh').read_text()
     # Nur der feste Installationspfad wird isoliert, die Launcher-Logik bleibt echt.
@@ -27,6 +28,7 @@ with tempfile.TemporaryDirectory(prefix='md-clip-actions-') as tmp:
 name=pathlib.Path(sys.argv[0]).name
 base=pathlib.Path(os.environ['MOCK_ROOT'])
 if name=='md-clip':
+    (base/'language').write_text(os.environ['MD_CLIP_LANGUAGE'])
     (base/'cli').write_text(json.dumps(sys.argv[1:]))
     print('native failure detail',file=sys.stderr) if os.environ.get('MOCK_STATUS') else None
     sys.exit(int(os.environ.get('MOCK_STATUS') or '0'))
@@ -50,12 +52,15 @@ if name=='osascript':
     (base/'dialog').write_text(json.dumps([kind,text]))
     print('Später');sys.exit()
 if name=='defaults':
+    if sys.argv[1:]==['read','-g','AppleLanguages']:
+        print(os.environ['MOCK_LANGUAGES'])
+        sys.exit()
     (base/'defaults').write_text(json.dumps(sys.argv[1:]));print('0');sys.exit()
 sys.exit(91)
 '''
     for path in (runtime / 'md-clip', macos / 'md-clip-updater', tools / 'osascript', tools / 'defaults'):
         path.write_text(mock);path.chmod(0o755)
-    env = dict(os.environ, HOME=str(base), MOCK_ROOT=str(base), MOCK_SYSTEM_CLI=str(base / 'system/md-clip'),
+    env = dict(os.environ, MD_CLIP_LANGUAGE='de', HOME=str(base), MOCK_ROOT=str(base), MOCK_SYSTEM_CLI=str(base / 'system/md-clip'),
                PATH=str(tools) + ':' + os.environ['PATH'])
     env.pop('MD_CLIP_LAUNCHER_SOURCE_ONLY', None)
     if sys.platform=='darwin':env['MOCK_NATIVE_DIALOG_DECODING']='1'
@@ -102,6 +107,19 @@ sys.exit(91)
         run(args,status=2)
         assert not any((base/name).exists() for name in ('cli','defaults','updater'))
         assert json.loads((base/'dialog').read_text())[0] == 'error'
+    # Nur die erste Systemsprache entscheidet, unabhängig vom Terminal.
+    del env['MD_CLIP_LANGUAGE']
+    for primary, expected in [('fr-FR', 'en'), ('en-GB', 'en'), ('de-AT', 'de')]:
+        env['MOCK_LANGUAGES'] = f'("{primary}", "de-DE")'
+        env['LANG'] = 'de_DE.UTF-8' if expected == 'en' else 'en_US.UTF-8'
+        run(['--help'])
+        message = json.loads((base/'dialog').read_text())[1]
+        assert ('Actions' if expected == 'en' else 'Aktionen') in message
+        run(['--undo'], status=1, cli_status=1)
+        assert (base/'language').read_text() == expected
+        message = json.loads((base/'dialog').read_text())[1]
+        assert ('ten minutes' if expected == 'en' else 'zehn Minuten') in message
+    env['MD_CLIP_LANGUAGE'] = 'de'
     (runtime/'md-clip').unlink()
     run(['--help'])
     assert json.loads((base/'dialog').read_text())[0] == 'info'

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unveröffentlicht
+
+- App, Kommandozeile und Tabellenbeschriftungen verwenden bei deutscher
+  Systemsprache Deutsch, sonst Englisch. Für Skripte lässt sich die Sprache
+  über `MD_CLIP_LANGUAGE=de` oder `MD_CLIP_LANGUAGE=en` festlegen.
+
 ## 1.11.0 — 2026-12-25
 
 - Windows 11 erhält eine App mit Vorschau, Einblendung, Kommandozeile,

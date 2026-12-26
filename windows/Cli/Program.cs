@@ -17,25 +17,27 @@ internal sealed class Terminal(bool window) : IInteraction
         }
         if (Console.IsInputRedirected || Console.IsErrorRedirected)
         {
-            Log("Rücknahme nicht möglich. Für eine Ersetzung ohne Nachfrage --undo-mode always angeben.");
+            Log(UiText.Pick("Rücknahme nicht möglich. Für eine Ersetzung ohne Nachfrage --undo-mode always angeben.", "Undo unavailable. Use --undo-mode always to replace without confirmation."));
             return "cancel";
         }
-        Console.Error.Write("Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Trotzdem ersetzen? [einmal/immer/Abbrechen] ");
-        return Console.ReadLine() switch { "einmal" => "once", "immer" => "always", _ => "cancel" };
+        Console.Error.Write(UiText.Pick("Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Trotzdem ersetzen? [einmal/immer/Abbrechen] ", "You may lose the current clipboard contents. Replace them anyway? [once/always/Cancel] "));
+        var answer = Console.ReadLine();
+        if (answer == UiText.Pick("einmal", "once")) return "once";
+        return answer == UiText.Pick("immer", "always") ? "always" : "cancel";
     }
 
     public bool Confirm(byte[] bytes)
     {
         if (Console.IsErrorRedirected)
-            throw new ClipException(2, "Vorschau benötigt ein interaktives Terminal.");
+            throw new ClipException(2, UiText.Pick("Vorschau benötigt ein interaktives Terminal.", "Preview requires an interactive terminal."));
         try
         {
             // Der Nutztext darf über stdin kommen. Die Entscheidung bleibt davon unabhängig.
             using var input = new StreamReader(new FileStream("CONIN$", FileMode.Open, FileAccess.Read, FileShare.ReadWrite), Console.InputEncoding);
-            Console.Error.Write($"--- Vorschau ---\n{Encoding.UTF8.GetString(bytes)}\nZwischenablage ersetzen? [ja/Nein] ");
-            return input.ReadLine() == "ja";
+            Console.Error.Write((UiText.German ? $"--- Vorschau ---\n{Encoding.UTF8.GetString(bytes)}\nZwischenablage ersetzen? [ja/Nein] " : $"--- Preview ---\n{Encoding.UTF8.GetString(bytes)}\nReplace clipboard contents? [yes/No] "));
+            return input.ReadLine() == UiText.Pick("ja", "yes");
         }
-        catch (IOException) { throw new ClipException(2, "Vorschau benötigt ein interaktives Terminal."); }
+        catch (IOException) { throw new ClipException(2, UiText.Pick("Vorschau benötigt ein interaktives Terminal.", "Preview requires an interactive terminal.")); }
     }
 
     public int Preview(string text, string notes, string token)
@@ -54,7 +56,36 @@ internal sealed class Terminal(bool window) : IInteraction
 
 internal static class Program
 {
-    private const string Help = """
+    private static string Help => UiText.German ? GermanHelp : EnglishHelp;
+
+    private const string EnglishHelp = """
+        md-clip — convert formatted text to Markdown
+
+        md-clip [options]                   Write clipboard contents to stdout
+        --stdin | --input FILE              Read stdin or a file
+        -f, --from auto|html|rtf|plain      Select input format (required for stdin)
+        -p, --plain                         Preserve plain text unchanged
+        -t, --to gfm|markdown|commonmark    Select Markdown dialect
+        --strict                            Reject known losses
+        --images keep|alt|omit              Choose how to handle image references
+        --tables reject|text                Reject complex tables or render them as text
+        -r, --replace                       Write the result to the clipboard
+        --preview | --preview-window        Confirm replacement in the terminal or a window
+        --undo                              Undo the last backed-up replacement
+        --undo-mode always|ask|safe         Set the mode for this replacement only
+        --get-undo-mode | --set-undo-mode MODE  Show or save the mode
+        --settings                          Open settings
+        --doctor [--json]                   Check capabilities without reading the clipboard
+        --check-updates                     Check for updates
+        -n, --notify                        Show a notification on success
+        -q, --quiet | -V, --verbose         Hide status messages or show details
+        -h, --help | -v, --version          Show help or version
+
+        If backup fails, always replaces anyway (default), ask prompts you, and safe
+        cancels. Undo works once, within ten minutes and before you copy again.
+        """;
+
+    private const string GermanHelp = """
         md-clip — formatierten Text als Markdown ausgeben
 
         md-clip [Optionen]                  Zwischenablage nach stdout
@@ -111,7 +142,7 @@ internal static class Program
             }
             return 0;
         }
-        catch (ClipException e) { Console.Error.WriteLine("md-clip: " + e.Message); return e.ExitCode; }
-        catch (Exception e) { Console.Error.WriteLine($"md-clip: Ausführung fehlgeschlagen ({e.GetType().Name})."); return 3; }
+        catch (ClipException e) { Console.Error.WriteLine("md-clip: " + UiText.ForDisplay(e.Message)); return e.ExitCode; }
+        catch (Exception e) { Console.Error.WriteLine((UiText.German ? $"md-clip: Ausführung fehlgeschlagen ({e.GetType().Name})." : $"md-clip: Command failed ({e.GetType().Name}).")); return 3; }
     }
 }

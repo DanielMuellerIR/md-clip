@@ -27,6 +27,8 @@ report_failed_check() {
 }
 
 init_test_environment() {
+  # Die Shell-Tests vergleichen fest vorgegebene deutsche Meldungen.
+  export MD_CLIP_LANGUAGE=de
   TESTS_DIR="$1"
   PROJECT_ROOT="$(dirname "$TESTS_DIR")"
   # shellcheck source=../../wrappers/stage-runtime.sh

@@ -123,7 +123,7 @@ with tempfile.TemporaryDirectory(prefix='md-clip-foreground-', dir='/private/tmp
         return json.loads(line)
 
     ready = receive()
-    environment = dict(os.environ, MD_CLIP_TEST_PASTEBOARD=ready['board'],
+    environment = dict(os.environ, MD_CLIP_LANGUAGE=os.environ.get('MD_CLIP_LANGUAGE', 'de'), MD_CLIP_TEST_PASTEBOARD=ready['board'],
                        MD_CLIP_TEST_DIRECTORY=ready['directory'],
                        MD_CLIP_TEST_PREVIEW_EVIDENCE=str(work/'observed.json'),
                        MD_CLIP_TEST_PREVIEW_INPUT=str(work/'input-event.json'))
@@ -146,8 +146,11 @@ with tempfile.TemporaryDirectory(prefix='md-clip-foreground-', dir='/private/tmp
         pending.replace(event_file)
         return identifier
 
-    def send_key(code, characters, command=False, shift=False):
-        return send_input(code=code, characters=characters, command=command, shift=shift)
+    def send_key(code, characters, command=False, shift=False, *, background_focus=None):
+        # Beim Aktivieren eines anderen Fensters darf AppKit den lokalen Fokus
+        # zwischen zwei Testereignissen zurücksetzen. Im selben Ereignis zuweisen.
+        return send_input(code=code, characters=characters, command=command, shift=shift,
+                          focus=background_focus if args.background else None)
 
     def board(operation, **values):
         driver.stdin.write(json.dumps(dict(operation=operation, **values))+'\n')
@@ -189,7 +192,8 @@ with tempfile.TemporaryDirectory(prefix='md-clip-foreground-', dir='/private/tmp
             raise
 
     def focus(process, pid, name):
-        target = {'content': 'md-clip-preview-content', 'notes': 'Quelle und Konvertierungshinweise'}[name]
+        target = {'content': 'md-clip-preview-content', 'notes': ('Quelle und Konvertierungshinweise'
+                   if environment.get('MD_CLIP_LANGUAGE') == 'de' else 'Source and conversion notes')}[name]
         if args.allow_focus:
             subprocess.run([str(accessibility), str(pid), 'focus', target], check=True, capture_output=True, timeout=6)
             return observation(process, lambda value: value.get('focus') == name and value.get('key_window'))
@@ -288,13 +292,13 @@ with tempfile.TemporaryDirectory(prefix='md-clip-foreground-', dir='/private/tmp
         process, pid = start()
         try:
             focus(process, pid, 'content')
-            send_key(0, 'a', True)
+            send_key(0, 'a', True, background_focus='content')
             selection = observation(process, lambda value: value.get('selection') == [0, len(BODY.encode('utf-16-le'))//2])
-            typed = send_key(7, 'X')
+            typed = send_key(7, 'X', background_focus='content')
             after_typing = observation(process, lambda value: value.get('last_input') == typed)
             unchanged = after_typing['content'] == BODY
             record('read-only-select-all', unchanged, selection=selection['selection'])
-            send_key(8, 'c', True)
+            send_key(8, 'c', True, background_focus='content')
             invalid = observation(process, lambda value: value.get('accept') is False)
             snapshot = board('snapshot')
             encoded = base64.b64encode(BODY.encode()).decode()

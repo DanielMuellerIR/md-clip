@@ -5,7 +5,7 @@ namespace MdClip;
 internal static class Doctor
 {
     private sealed record Problem(string code, string severity, string message, string next_step);
-    private static string YesNo(bool value) => value ? "ja" : "nein";
+    private static string YesNo(bool value) => value ? UiText.Pick("ja", "yes") : UiText.Pick("nein", "no");
     internal static string Pandoc => Path.Combine(AppContext.BaseDirectory, "tools", "pandoc", "pandoc.exe");
     private static string Perl => Path.Combine(AppContext.BaseDirectory, "tools", "perl", "bin", "perl.exe");
 
@@ -33,22 +33,22 @@ internal static class Doctor
         bool session = ClipboardService.IsInteractive();
         bool app = File.Exists(Workflow.AppPath);
         bool cli = File.Exists(Path.Combine(AppContext.BaseDirectory, "md-clip.exe"));
-        const string reinstall = "md-clip vollständig neu installieren.";
-        if (!session) Issue("windows-session-missing", "Keine interaktive Windows-Sitzung.", "Am Desktop aufrufen.", "warning");
-        if (pandoc == "") Issue(File.Exists(Pandoc) ? "pandoc-unusable" : "pandoc-missing", "Pandoc ist nicht verfügbar.", reinstall);
+        string reinstall = UiText.Pick("md-clip vollständig neu installieren.", "Reinstall the complete md-clip package.");
+        if (!session) Issue("windows-session-missing", UiText.Pick("Keine interaktive Windows-Sitzung.", "No interactive Windows session."), UiText.Pick("Am Desktop aufrufen.", "Run md-clip from the desktop."), "warning");
+        if (pandoc == "") Issue(File.Exists(Pandoc) ? "pandoc-unusable" : "pandoc-missing", UiText.Pick("Pandoc ist nicht verfügbar.", "Pandoc is unavailable."), reinstall);
         else
         {
-            if (!sandbox) Issue("pandoc-no-sandbox", "Sandbox fehlt.", reinstall);
-            if (!rtf) Issue("pandoc-no-rtf", "RTF-Reader fehlt.", reinstall);
-            if (!table) Issue("table-filter-unavailable", "Tabellenprüfung fehlgeschlagen.", reinstall);
+            if (!sandbox) Issue("pandoc-no-sandbox", UiText.Pick("Sandbox fehlt.", "Sandbox unavailable."), reinstall);
+            if (!rtf) Issue("pandoc-no-rtf", UiText.Pick("RTF-Reader fehlt.", "RTF reader missing."), reinstall);
+            if (!table) Issue("table-filter-unavailable", UiText.Pick("Tabellenprüfung fehlgeschlagen.", "Table check failed."), reinstall);
         }
-        if (perl == "") Issue("perl-missing", "Perl ist nicht verfügbar.", reinstall);
-        if (!app) Issue("preview-helper-missing", "Fenstervorschau fehlt.", reinstall, "warning");
-        if (!cli) Issue("undo-helper-missing", "Undo-Helfer fehlt.", reinstall);
+        if (perl == "") Issue("perl-missing", UiText.Pick("Perl ist nicht verfügbar.", "Perl is unavailable."), reinstall);
+        if (!app) Issue("preview-helper-missing", UiText.Pick("Fenstervorschau fehlt.", "Preview window unavailable."), reinstall, "warning");
+        if (!cli) Issue("undo-helper-missing", UiText.Pick("Undo-Helfer fehlt.", "Undo helper missing."), reinstall);
         if (!json)
         {
             Console.WriteLine($"md-clip {Workflow.Version} · Windows\npandoc {pandoc}\nPerl {perl}\n" +
-                $"Fähigkeiten: Klartext ja, HTML {YesNo(rich)}, RTF {YesNo(rich && rtf)}, Zwischenablage {YesNo(session)}, Fenstervorschau {YesNo(app)}");
+                (UiText.German ? $"Fähigkeiten: Klartext ja, HTML {YesNo(rich)}, RTF {YesNo(rich && rtf)}, Zwischenablage {YesNo(session)}, Fenstervorschau {YesNo(app)}" : $"Capabilities: plain text yes, HTML {YesNo(rich)}, RTF {YesNo(rich && rtf)}, clipboard {YesNo(session)}, preview window {YesNo(app)}"));
             foreach (var problem in problems) Console.WriteLine($"{problem.code}: {problem.message} {problem.next_step}");
             return;
         }

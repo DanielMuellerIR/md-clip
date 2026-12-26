@@ -2,7 +2,7 @@
 # Stellt die Laufzeitdateien für App-Build und isolierte Tests bereit.
 
 MD_CLIP_RUNTIME_RESOURCES=(
-  pipeline.sh platform.sh doctor.sh conversion-report.sh
+  language.sh pipeline.sh platform.sh doctor.sh conversion-report.sh
   tidy-markdown.pl pandoc-filter.lua preprocess-html.pl conversion-support.pl
 )
 

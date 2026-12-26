@@ -5,6 +5,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 TEST_PYTHON="${TEST_PYTHON:-python3}"
 export TEST_PYTHON
+# Bestehende Text- und Fixture-Verträge prüfen die deutsche Ausgabe.
+export MD_CLIP_LANGUAGE=de
 export PYTHONDONTWRITEBYTECODE=1
 
 case "${1:-}" in
@@ -47,7 +49,7 @@ case "${1:-}" in
     for suite in plain-newlines install-safety dependencies wrapper-safety review-content; do
       bash "tests/test-$suite.sh"
     done
-    for suite in cli-inputs compare html-normalization conversion-report images tables-text doctor pandoc-pin app-actions; do
+    for suite in cli-inputs compare html-normalization conversion-report images tables-text doctor pandoc-pin app-actions language; do
       "$TEST_PYTHON" "tests/test-$suite.py"
     done
     case "$(uname -s)" in

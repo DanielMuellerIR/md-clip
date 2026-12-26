@@ -184,6 +184,7 @@ class CliTestCase(unittest.TestCase):
         self.write_executable(self.runtime / "cat", CAT_MOCK)
         self.env = dict(
             os.environ,
+            MD_CLIP_LANGUAGE="de",
             PATH=str(self.runtime) + os.pathsep + os.environ["PATH"],
             MOCK_ROOT=str(self.base),
             HOME=str(self.base), XDG_CONFIG_HOME=str(self.base / "config"),
@@ -1161,14 +1162,14 @@ class MacOSClipboardTests(ClipboardCases, CliTestCase):
         self.run_cli(["--set-undo-mode", "ask"])
         (self.base / "plain").write_bytes(b"markdown")
         output = self.base / "written"
-        for choice, rc, mode in (("Abbrechen", 4, "ask"), ("Einmal ja", 0, "ask"),
-                                 ("Immer ja", 0, "always")):
+        for choice, rc, mode in (("cancel", 4, "ask"), ("once", 0, "ask"),
+                                 ("always", 0, "always")):
             output.write_bytes(b"protected")
             self.env["DIALOG_RESULT"] = choice
             self.run_cli(["--plain", "--replace"], rc=rc)
             self.assertEqual(self.run_cli(["--get-undo-mode"]).stdout.decode().strip(), mode)
             self.assertEqual(output.read_bytes(), b"protected" if rc else b"markdown")
-        self.env["DIALOG_RESULT"] = "Abbrechen"
+        self.env["DIALOG_RESULT"] = "cancel"
         self.run_cli(["--plain", "--replace"])
 
     def test_native_preview_requires_undo_status(self):
@@ -1189,7 +1190,8 @@ class MacOSClipboardTests(ClipboardCases, CliTestCase):
         self.write_executable(
             self.runtime / "pandoc", python_mock(COUNT_CONVERSIONS_MOCK)
         )
-        for decision, code in ((0, 0), (4, 4), (64, 3)):
+        for language, decision, code in (("de", 0, 0), ("en", 0, 0), ("de", 4, 4), ("de", 64, 3)):
+            self.env["MD_CLIP_LANGUAGE"] = language
             self.undo_calls()
             (self.base / "conversions").unlink(missing_ok=True)
             (self.base / "written").write_bytes(b"protected")
@@ -1209,10 +1211,9 @@ class MacOSClipboardTests(ClipboardCases, CliTestCase):
             self.assertEqual(
                 (self.base / "conversions").read_text().splitlines(), ["1"]
             )
-            self.assertTrue(
-                b"1 Bild" in (self.base / "preview-notes").read_bytes()
-                and b"Quelle: HTML" in (self.base / "preview-notes").read_bytes()
-            )
+            notes = (self.base / "preview-notes").read_bytes()
+            self.assertIn(b"1 Bild" if language == "de" else b"1 image", notes)
+            self.assertIn(b"Quelle: HTML" if language == "de" else b"Source: HTML", notes)
             self.assertEqual(
                 self.undo_calls(),
                 ["prepare-optional", "replace"] if decision == 0 else ["prepare-optional", "cancel"],
@@ -1319,7 +1320,13 @@ class TerminalClipboardTests(CliTestCase):
     def test_terminal_preview_accepts_rejects_or_reads_eof(self):
         self.env["UNDO_INCOMPLETE"] = "1"
         (self.base / "plain").write_bytes(b"plain\n\n")
-        for answer, expected_rc in ((b"nein\n", 4), (b"ja\n", 0), (b"\x04", 4)):
+        for language, answer, expected_rc in (
+            ("de", b"nein\n", 4), ("de", b"ja\n", 0), ("de", b"\x04", 4),
+            ("en", b"yes\n", 0), ("en", b"ja\n", 4),
+        ):
+            self.env["MD_CLIP_LANGUAGE"] = language
+            prompt = b"[ja/Nein]" if language == "de" else b"[yes/No]"
+            warning = "Rücknahme nicht möglich" if language == "de" else "Undo is unavailable"
             self.undo_calls()
             (self.base / "written").write_bytes(b"protected")
             master, slave = pty.openpty()
@@ -1351,13 +1358,13 @@ class TerminalClipboardTests(CliTestCase):
                         if not chunk:
                             break
                         captured += chunk
-                        if not sent and b"[ja/Nein]" in captured:
+                        if not sent and prompt in captured:
                             os.write(master, answer)
                             sent = True
                     if proc.poll() is not None:
                         break
                 self.assertTrue(sent, captured)
-                self.assertIn("Rücknahme nicht möglich".encode(), captured.split(b"plain")[-1].split(b"[ja/Nein]")[0])
+                self.assertIn(warning.encode(), captured.split(b"plain")[-1].split(prompt)[0])
                 self.assertEqual(proc.wait(timeout=2), expected_rc, captured)
                 self.assertEqual(proc.stdout.read(), b"")
             finally:

@@ -13,7 +13,7 @@ public static class Conversion
         if (from == "auto" && html is { Length: > 0 } && (wordHtml ?? ClipboardSource.IsWordFile(html)))
         {
             order = ["rtf", "html", "plain"];
-            Verbose("Microsoft Word: Reihenfolge RTF → HTML → Klartext");
+            Verbose(UiText.Pick("Microsoft Word: Reihenfolge RTF → HTML → Klartext", "Microsoft Word: trying RTF → HTML → plain text"));
         }
 
         bool hadSource = false;
@@ -25,22 +25,22 @@ public static class Conversion
                 "html" => html,
                 "rtf" => rtf,
                 "plain" => plain,
-                _ => throw new ClipException(2, "Ungültiges Eingabeformat."),
+                _ => throw new ClipException(2, UiText.Pick("Ungültiges Eingabeformat.", "Invalid input format.")),
             };
             if (source == "html" && invalidHtml)
             {
                 if (from != "auto")
-                    throw new ClipException(3, "Ungültiges Windows-HTML-Format.");
+                    throw new ClipException(3, UiText.Pick("Ungültiges Windows-HTML-Format.", "Invalid Windows HTML format."));
                 hadSource = failedRich = true;
-                Note("md-clip: HTML übersprungen: ungültiges Windows-HTML-Format.");
+                Note(UiText.Pick("md-clip: HTML übersprungen: ungültiges Windows-HTML-Format.", "md-clip: Skipped HTML: invalid Windows HTML format."));
                 continue;
             }
             if (input is null || input.Length == 0)
             {
                 if (from == "auto")
                     continue;
-                string reason = input is null ? "konnte nicht gelesen werden" : "ist leer";
-                throw new ClipException(1, $"Quelle {source} {reason}.");
+                string reason = input is null ? UiText.Pick("konnte nicht gelesen werden", "could not be read") : UiText.Pick("ist leer", "is empty");
+                throw new ClipException(1, (UiText.German ? $"Quelle {source} {reason}." : $"Source {source} {reason}."));
             }
 
             hadSource = true;
@@ -48,12 +48,12 @@ public static class Conversion
             {
                 if (strict && failedRich)
                     throw new ClipException(3,
-                        "Strenger Modus: Rich Text konnte nicht übernommen werden; Rückfall auf Klartext abgelehnt.");
+                        UiText.Pick("Strenger Modus: Rich Text konnte nicht übernommen werden; Rückfall auf Klartext abgelehnt.", "Strict mode: could not convert rich text. Falling back to plain text is disabled."));
                 return Success(input, source, null);
             }
 
             var attempt = ConversionPipeline.Run(input, source, to, images, tables, strict);
-            Verbose(source == "html" ? "Pfad: HTML → pandoc" : "Pfad: RTF → HTML → pandoc");
+            Verbose(source == "html" ? UiText.Pick("Pfad: HTML → pandoc", "Path: HTML → pandoc") : UiText.Pick("Pfad: RTF → HTML → pandoc", "Path: RTF → HTML → pandoc"));
             if (attempt.Bytes is { } output)
             {
                 LogToolDiagnostic(attempt.Diagnostic);
@@ -67,17 +67,17 @@ public static class Conversion
                 {
                     LogToolDiagnostic(attempt.Diagnostic);
                     throw new ClipException(attempt.ExitCode,
-                        $"Konvertierung von {Label(source)} abgelehnt: {failure}.");
+                        (UiText.German ? $"Konvertierung von {Label(source)} abgelehnt: {failure}." : $"Conversion from {Label(source)} rejected: {failure}."));
                 }
                 string detail = attempt.Diagnostic.Length > 0 ? $"\n{attempt.Diagnostic}" : "";
-                throw new ClipException(attempt.ExitCode, $"Konvertierung von {source} fehlgeschlagen.{detail}");
+                throw new ClipException(attempt.ExitCode, (UiText.German ? $"Konvertierung von {source} fehlgeschlagen.{detail}" : $"Conversion from {source} failed.{detail}"));
             }
             failedRich = true;
-            Note($"md-clip: {Label(source)} übersprungen: {failure}.");
-            Verbose($"Quelle {source} nicht konvertierbar (Exit {attempt.ExitCode}); nächste Quelle");
+            Note((UiText.German ? $"md-clip: {Label(source)} übersprungen: {failure}." : $"md-clip: Skipped {Label(source)}: {failure}."));
+            Verbose((UiText.German ? $"Quelle {source} nicht konvertierbar (Exit {attempt.ExitCode}); nächste Quelle" : $"Could not convert {source} (exit {attempt.ExitCode}). Trying the next source."));
             LogToolDiagnostic(attempt.Diagnostic);
         }
-        throw new ClipException(hadSource ? 3 : 1, "Keine Quelle liefert Inhalt; Clipboard bleibt unverändert.");
+        throw new ClipException(hadSource ? 3 : 1, UiText.Pick("Keine Quelle liefert Inhalt; Clipboard bleibt unverändert.", "No source provided content. The clipboard is unchanged."));
 
         void Note(string message)
         {
@@ -99,9 +99,9 @@ public static class Conversion
 
         ConversionResult Success(byte[] bytes, string source, ConversionReport? report)
         {
-            Verbose($"Quelle: {source}");
+            Verbose((UiText.German ? $"Quelle: {source}" : $"Source: {source}"));
             if (failedRich)
-                Note($"md-clip: Rückfall: {Label(source)} verwendet.");
+                Note((UiText.German ? $"md-clip: Rückfall: {Label(source)} verwendet." : $"md-clip: Fell back to {Label(source)}."));
             if (report is not null)
             {
                 foreach (string note in report.Notes())
@@ -137,6 +137,6 @@ public static class Conversion
     {
         "html" => "HTML",
         "rtf" => "RTF",
-        _ => "Klartext",
+        _ => UiText.Pick("Klartext", "Plain text"),
     };
 }

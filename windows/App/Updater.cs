@@ -31,7 +31,7 @@ internal static class Updater
     {
         if (!Configured)
         {
-            if (!silent) MessageBox.Show("Für diese Installation ist keine signierte Updatequelle eingerichtet.", "md-clip");
+            if (!silent) MessageBox.Show(UiText.Pick("Für diese Installation ist keine signierte Updatequelle eingerichtet.", "No signed update source is configured for this installation."), "md-clip");
             return 2;
         }
         using var mutex = new Mutex(false, @"Local\md-clip-update");
@@ -47,11 +47,11 @@ internal static class Updater
             var update = feed.Check(new Version(Workflow.Version)).GetAwaiter().GetResult();
             if (update == null)
             {
-                if (!silent) MessageBox.Show("md-clip ist aktuell.", "md-clip");
+                if (!silent) MessageBox.Show(UiText.Pick("md-clip ist aktuell.", "md-clip is up to date."), "md-clip");
                 return 0;
             }
-            if (MessageBox.Show($"md-clip {update.Version} herunterladen und installieren?\n\n" +
-                    "Die App wird danach nicht automatisch gestartet. Eine noch mögliche Rücknahme kann verfallen.",
+            if (MessageBox.Show((UiText.German ? $"md-clip {update.Version} herunterladen und installieren?\n\n" : $"Download and install md-clip {update.Version}?\n\n") +
+                    UiText.Pick("Die App wird danach nicht automatisch gestartet. Eine noch mögliche Rücknahme kann verfallen.", "The app will not restart automatically. You may lose the option to undo the last replacement."),
                     "md-clip – Update", MessageBoxButton.YesNo, MessageBoxImage.Question,
                     MessageBoxResult.No) != MessageBoxResult.Yes) return 4;
             string folder = Path.Combine(Preferences.DirectoryPath, "Updates", Guid.NewGuid().ToString("N"));
@@ -62,7 +62,7 @@ internal static class Updater
         }
         catch (Exception)
         {
-            if (!silent) MessageBox.Show("Das Update konnte nicht abgerufen oder verifiziert werden.", "md-clip",
+            if (!silent) MessageBox.Show(UiText.Pick("Das Update konnte nicht abgerufen oder verifiziert werden.", "Could not download or verify the update."), "md-clip",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return 3;
         }

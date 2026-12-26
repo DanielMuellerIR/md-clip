@@ -44,17 +44,17 @@ internal static class Program
                 case ["--internal-preview"] or ["--internal-hud"]:
                     return Receive(args[0]);
                 case ["--help" or "-h"]:
-                    Message("Ohne Argument oder mit --convert: Zwischenablage in Markdown umwandeln.\n" +
-                        "--preview: Markdown vor dem Ersetzen prüfen.\n--undo: Letzte Ersetzung zurücknehmen.\n" +
-                        "--settings: Verhalten bei fehlender Rücknahme einstellen.\n--check-updates: Nach Updates suchen.");
+                    Message(UiText.Pick("Ohne Argument oder mit --convert: Zwischenablage in Markdown umwandeln.\n", "No argument or --convert: convert the clipboard contents to Markdown.\n") +
+                        UiText.Pick("--preview: Markdown vor dem Ersetzen prüfen.\n--undo: Letzte Ersetzung zurücknehmen.\n", "--preview: review Markdown before replacing the clipboard contents.\n--undo: undo the last replacement.\n") +
+                        UiText.Pick("--settings: Verhalten bei fehlender Rücknahme einstellen.\n--check-updates: Nach Updates suchen.", "--settings: choose what to do when undo is unavailable.\n--check-updates: check for updates."));
                     return 0;
-                default: throw new ClipException(2, "Unbekannte App-Aktion. Siehe --help.");
+                default: throw new ClipException(2, UiText.Pick("Unbekannte App-Aktion. Siehe --help.", "Unknown app action. See --help."));
             }
         }
-        catch (ClipException e) { if (!silent) Message(e.Message, true); return e.ExitCode; }
+        catch (ClipException e) { if (!silent) Message(UiText.ForDisplay(e.Message), true); return e.ExitCode; }
         catch (Exception e)
         {
-            if (!silent) Message($"md-clip konnte die Aktion nicht abschließen ({e.GetType().Name}).", true);
+            if (!silent) Message((UiText.German ? $"md-clip konnte die Aktion nicht abschließen ({e.GetType().Name})." : $"md-clip could not complete the action ({e.GetType().Name})."), true);
             return 3;
         }
     }

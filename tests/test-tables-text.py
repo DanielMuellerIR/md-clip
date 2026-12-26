@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+os.environ["MD_CLIP_LANGUAGE"] = "de"
 
 
 def nodes(value, kind):

@@ -37,6 +37,9 @@ OutputBaseFilename={#InstallerName}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+LanguageDetectionMethod=uilanguage
+UsePreviousLanguage=no
+ShowLanguageDialog=no
 ChangesEnvironment=yes
 SetupLogging=yes
 CloseApplications=yes
@@ -53,6 +56,7 @@ english.Convert=Convert
 english.Preview=Preview
 english.Undo=Undo
 english.Settings=Settings
+english.ClosePreviews=Close any open md-clip previews and try again.
 
 german.AddToPath=md-clip zum Benutzer-PATH hinzufügen
 german.PathError=Der Benutzer-PATH konnte nicht aktualisiert werden. Details stehen im Installationsprotokoll.
@@ -60,6 +64,7 @@ german.Convert=Konvertieren
 german.Preview=Vorschau
 german.Undo=Rückgängig
 german.Settings=Einstellungen
+german.ClosePreviews=Bitte laufende md-clip-Vorschauen schließen und erneut versuchen.
 
 [Tasks]
 Name: "addtopath"; Description: "{cm:AddToPath}"; Flags: unchecked
@@ -256,14 +261,14 @@ function PrepareToInstall(var NeedsRestart: Boolean): string;
 begin
   Result := '';
   if not StopClipboardHelper then
-    Result := 'Bitte laufende md-clip-Vorschauen schließen und erneut versuchen.';
+    Result := CustomMessage('ClosePreviews');
 end;
 
 function InitializeUninstall: Boolean;
 begin
   Result := StopClipboardHelper;
   if not Result then
-    SuppressibleMsgBox('Bitte laufende md-clip-Vorschauen schließen und erneut versuchen.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox(CustomMessage('ClosePreviews'), mbError, MB_OK, IDOK);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

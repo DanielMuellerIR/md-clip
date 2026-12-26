@@ -46,7 +46,7 @@ sys.stdout.buffer.write((root/'status.json').read_bytes())
 sys.exit(2 if (root/'fail').exists() else 0)
 ''')
     helper.chmod(0o755)
-    env = dict(os.environ, PREVIEW_TEST_ROOT=str(work))
+    env = dict(os.environ, MD_CLIP_LANGUAGE='de', PREVIEW_TEST_ROOT=str(work))
     for key in ('MD_CLIP_TEST_PREVIEW_BACKGROUND','MD_CLIP_TEST_PREVIEW_EVIDENCE','MD_CLIP_TEST_PREVIEW_ACTION'):env.pop(key,None)
     for payload, expected in (({'version':1,'undo_available':True,'pending_valid':True},0),
                               ({'version':99,'undo_available':True,'pending_valid':True},2), ({},2)):
@@ -134,12 +134,15 @@ sys.exit(2 if (root/'fail').exists() else 0)
     run_integration(ui=True)
     artifacts = work / 'artifacts'
     subprocess.run([str(binary),'--self-test',str(artifacts)],env=env,check=True,timeout=55)
+    subprocess.run([str(binary),'--self-test',str(work/'english')],env=dict(env, MD_CLIP_LANGUAGE='en'),
+                   check=True,timeout=55)
     evidence = json.loads((artifacts/'result.json').read_text())
     assert evidence['scrolled'] and evidence['end_marker_visible'] and evidence['focus_preserved']
     assert evidence['keyboard_actions'] == ['command-return','command-q','command-z']
     assert len(list(artifacts.glob('*.png'))) == 5
     if os.environ.get('MD_CLIP_PREVIEW_ARTIFACTS'):
         shutil.copytree(artifacts,os.environ['MD_CLIP_PREVIEW_ARTIFACTS'],dirs_exist_ok=True)
+        shutil.copytree(work/'english',Path(os.environ['MD_CLIP_PREVIEW_ARTIFACTS'])/'english',dirs_exist_ok=True)
     body.write_text('# Eigene Vorschau\n\nKeine Host-Zwischenablage.\n')
     notes.write_text('Quelle: Test\nZielformat: gfm')
     observed = work / 'observed.json'

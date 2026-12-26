@@ -300,7 +300,7 @@ sub check_table_spans {
             my $duplicates = grep { $_->[2] eq $name } @{$token->{ranges}};
             if ($value !~ /^0*[1-9][0-9]*$/ || $duplicates != 1) {
                 append_result('table-ambiguous', 1);
-                die "Tabellenspannweite muss eine eindeutige positive Ganzzahl sein.\n";
+                die localized("Tabellenspannweite muss eine eindeutige positive Ganzzahl sein.\n", "A table span must be an unambiguous positive integer.\n");
             }
         }
     }
@@ -349,7 +349,7 @@ sub flatten_layout_tables {
             $flattened += $tables;
             if (($ENV{MD_CLIP_STRICT} // '') eq '1') {
                 append_result('layout-tables-flattened', $flattened);
-                die "Strenger Modus: RTF-Layouttabelle müsste vereinfacht werden.\n";
+                die localized("Strenger Modus: RTF-Layouttabelle müsste vereinfacht werden.\n", "Strict mode: an RTF layout table would have to be simplified.\n");
             }
             for (my $j = $i; $j <= $end; $j++) {
                 my $token = $tokens->[$j];
@@ -388,7 +388,7 @@ sub unwrap_list_paragraphs {
 }
 
 my $mode = shift // '';
-die "HTML-Vorverarbeitung: html oder rtf-html erwartet.\n"
+die localized("HTML-Vorverarbeitung: html oder rtf-html erwartet.\n", "HTML preprocessing: expected html or rtf-html.\n")
     unless $mode eq 'html' || $mode eq 'rtf-html';
 
 my $html = do { local $/; <STDIN> } // '';

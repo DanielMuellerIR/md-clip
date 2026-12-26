@@ -10,21 +10,26 @@ if executable and executable ~= '' then
   support_script = 'conversion-support.pl'
 end
 local flattened_cells = 0
+local german = os.getenv('MD_CLIP_LANGUAGE') == 'de'
+local function msg(de, en)
+  return german and de or en
+end
+
 local strict = os.getenv('MD_CLIP_STRICT') == '1'
 local image_mode = os.getenv('MD_CLIP_IMAGES') or 'keep'
 if image_mode ~= 'keep' and image_mode ~= 'alt' and image_mode ~= 'omit' then
-  error('Unbekannte Bildbehandlung: keep|alt|omit erwartet.')
+  error(msg('Unbekannte Bildbehandlung: keep|alt|omit erwartet.', 'Unknown image mode: expected keep|alt|omit.'))
 end
 local table_mode = os.getenv('MD_CLIP_TABLES') or 'reject'
 if table_mode ~= 'reject' and table_mode ~= 'text' then
-  error('Unbekannte Tabellenbehandlung: reject|text erwartet.')
+  error(msg('Unbekannte Tabellenbehandlung: reject|text erwartet.', 'Unknown table mode: expected reject|text.'))
 end
 local images_alt, images_omitted, tables_text = 0, 0, 0
 
 local function report(code, count)
   local path = os.getenv('MD_CLIP_RESULT_FILE')
   if path and path ~= '' then
-    local message = 'Konvertierungsbericht konnte nicht geschrieben werden.'
+    local message = msg('Konvertierungsbericht konnte nicht geschrieben werden.', 'Could not write the conversion report.')
     local file = assert(io.open(path, 'ab'), message)
     assert(file:write(code, '\t', tostring(count), '\n'), message)
     assert(file:close(), message)
@@ -92,15 +97,15 @@ function Link(link)
 end
 
 local function row_groups(tbl)
-  local groups = { { label = 'Tabellenkopf', rows = tbl.head.rows } }
+  local groups = { { label = msg('Tabellenkopf', 'Table header'), rows = tbl.head.rows } }
   for i, body in ipairs(tbl.bodies) do
     local rows = pandoc.List()
     rows:extend(body.head)
     rows:extend(body.body)
-    groups[#groups + 1] = { label = 'Tabellenkörper ' .. i, rows = rows,
+    groups[#groups + 1] = { label = msg('Tabellenkörper ', 'Table body ') .. i, rows = rows,
                            head_count = #body.head, row_head_columns = body.row_head_columns }
   end
-  groups[#groups + 1] = { label = 'Tabellenfuß', rows = tbl.foot.rows }
+  groups[#groups + 1] = { label = msg('Tabellenfuß', 'Table footer'), rows = tbl.foot.rows }
   return groups
 end
 
@@ -137,8 +142,8 @@ end
 render_table = function(tbl)
   tables_text = tables_text + 1
   local number, columns = tables_text, #tbl.colspecs
-  if columns == 0 then reject('table-ambiguous', 'Tabelle hat keine zuordenbaren Spalten.') end
-  local out = pandoc.List { label('Tabelle ' .. number .. ' — Textdarstellung (' .. columns .. (columns == 1 and ' Spalte)' or ' Spalten)')) }
+  if columns == 0 then reject('table-ambiguous', msg('Tabelle hat keine zuordenbaren Spalten.', 'The table has no identifiable columns.')) end
+  local out = pandoc.List { label(msg('Tabelle ', 'Table ') .. number .. msg(' — Textdarstellung (', ' — Text representation (') .. columns .. (columns == 1 and msg(' Spalte)', ' column)') or msg(' Spalten)', ' columns)'))) }
   if #tbl.caption.long > 0 then
     out:extend(render_nested(tbl.caption.long))
   elseif tbl.caption.short and #tbl.caption.short > 0 then
@@ -157,13 +162,13 @@ render_table = function(tbl)
         local rs, cs = cell.row_span, cell.col_span
         if rs < 1 or cs < 1 or rs % 1 ~= 0 or cs % 1 ~= 0
           or r + rs - 1 > #group.rows or column + cs - 1 > columns then
-          reject('table-ambiguous', 'Tabellenspannweite ist nicht eindeutig zuordenbar.')
+          reject('table-ambiguous', msg('Tabellenspannweite ist nicht eindeutig zuordenbar.', 'Ambiguous table span.'))
         end
         local origin = { row = r, column = column, cell = cell }
         for rr = r, r + rs - 1 do
           for cc = column, column + cs - 1 do
             if grid[rr][cc] then
-              reject('table-ambiguous', 'Tabellenspannweiten überlappen sich.')
+              reject('table-ambiguous', msg('Tabellenspannweiten überlappen sich.', 'Table spans overlap.'))
             end
             grid[rr][cc] = origin
           end
@@ -173,33 +178,33 @@ render_table = function(tbl)
     end
     for r, _ in ipairs(group.rows) do
       local kind = group.label
-      if group.head_count and r <= group.head_count then kind = kind .. ', Zwischenkopf' end
-      out:insert(label('Zeile ' .. (offset + r) .. ' (' .. kind .. ')'))
+      if group.head_count and r <= group.head_count then kind = kind .. msg(', Zwischenkopf', ', intermediate header') end
+      out:insert(label(msg('Zeile ', 'Row ') .. (offset + r) .. ' (' .. kind .. ')'))
       local column = 1
       while column <= columns do
         local origin = grid[r][column]
         if not origin then
-          reject('table-ambiguous', 'Tabellenraster enthält eine nicht zugeordnete Position.')
+          reject('table-ambiguous', msg('Tabellenraster enthält eine nicht zugeordnete Position.', 'The table grid has an unassigned position.'))
         end
         local cell = origin.cell
         local last = origin.column + cell.col_span - 1
-        local heading = (column == last and 'Spalte ' or 'Spalten ') .. interval(column, last)
+        local heading = (column == last and msg('Spalte ', 'Column ') or msg('Spalten ', 'Columns ')) .. interval(column, last)
         if origin.row == r then
           if cell.row_span > 1 then
-            heading = heading .. '; Zeilen ' .. interval(offset + r, offset + r + cell.row_span - 1)
+            heading = heading .. msg('; Zeilen ', '; rows ') .. interval(offset + r, offset + r + cell.row_span - 1)
           end
           if group.row_head_columns and column <= group.row_head_columns then
-            heading = heading .. ' (Zeilenkopf)'
+            heading = heading .. msg(' (Zeilenkopf)', ' (row header)')
           end
           out:insert(label(heading))
           if #cell.contents == 0 then
-            out:insert(pandoc.Para { pandoc.Emph { pandoc.Str('(leere Zelle)') } })
+            out:insert(pandoc.Para { pandoc.Emph { pandoc.Str(msg('(leere Zelle)', '(empty cell)')) } })
           else
             out:extend(render_nested(cell.contents))
           end
         else
-          out:insert(label(heading .. ': Fortsetzung aus Zeile ' .. (offset + origin.row)
-            .. ', Spalte ' .. origin.column))
+          out:insert(label(heading .. msg(': Fortsetzung aus Zeile ', ': continued from row ') .. (offset + origin.row)
+            .. msg(', Spalte ', ', column ') .. origin.column))
         end
         column = last + 1
       end
@@ -213,11 +218,11 @@ function Table(tbl)
   local nested = false
   tbl:walk { Table = function() nested = true end }
   if nested then
-    reject('table-nested', 'Verschachtelte Tabellen sind nicht verlustfrei darstellbar.')
+    reject('table-nested', msg('Verschachtelte Tabellen sind nicht verlustfrei darstellbar.', 'Cannot represent nested tables without loss.'))
   end
   local function cell(c)
     if c.row_span > 1 or c.col_span > 1 then
-      reject('table-spanned', 'Verbundene Tabellenzellen sind nicht verlustfrei darstellbar.')
+      reject('table-spanned', msg('Verbundene Tabellenzellen sind nicht verlustfrei darstellbar.', 'Cannot represent merged table cells without loss.'))
     end
     if FORMAT:match('^markdown') then return c end
     local complex = #c.contents > 1
@@ -249,7 +254,7 @@ function Table(tbl)
         elseif block.t == 'LineBlock' then
           for _, line in ipairs(block.content) do append(line) end
         elseif block.t ~= 'HorizontalRule' then
-          error('Tabellenzelle enthält nicht darstellbaren Block: ' .. block.t)
+          error(msg('Tabellenzelle enthält nicht darstellbaren Block: ', 'Table cell contains an unsupported block: ') .. block.t)
         end
       end
       return out
@@ -296,7 +301,7 @@ local function finalize_document(doc)
   if images_alt > 0 then report('images-alt', images_alt) end
   if images_omitted > 0 then report('images-omitted', images_omitted) end
   if strict and (images_alt > 0 or images_omitted > 0) then
-    error('Strenger Modus: Bildinhalte müssten vereinfacht werden.')
+    error(msg('Strenger Modus: Bildinhalte müssten vereinfacht werden.', 'Strict mode: images would have to be simplified.'))
   end
   -- Nur Nutzinhalt sammeln: Strong/Emph, Listenmarker, Linkziele und
   -- Codezäune dürfen einen unsichtbaren Text nicht als sichtbar ausweisen.
@@ -311,12 +316,12 @@ local function finalize_document(doc)
   local verdict = pandoc.pipe(perl, { support_script, 'visible' },
     table.concat(content, '\n'))
   if verdict ~= 'yes' then
-    reject('empty-document', 'Dokument enthält keinen sichtbaren Inhalt.')
+    reject('empty-document', msg('Dokument enthält keinen sichtbaren Inhalt.', 'The document contains no visible content.'))
   end
   if flattened_cells > 0 then
     report('table-cells-flattened', flattened_cells)
     if strict then
-      error('Strenger Modus: Tabellenzellen müssten strukturell vereinfacht werden.')
+      error(msg('Strenger Modus: Tabellenzellen müssten strukturell vereinfacht werden.', 'Strict mode: table cells would have to be simplified.'))
     end
   end
   return doc
@@ -403,7 +408,7 @@ return { { Pandoc = function(doc)
         if not complex_table(tbl) then return nil end
         if strict then
           report('tables-text', 1)
-          error('Strenger Modus: Komplexe Tabelle müsste als Text vereinfacht werden.')
+          error(msg('Strenger Modus: Komplexe Tabelle müsste als Text vereinfacht werden.', 'Strict mode: a complex table would have to be rendered as text.'))
         end
         return render_table(tbl), false
       end

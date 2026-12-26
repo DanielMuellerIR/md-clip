@@ -2,6 +2,12 @@ import AppKit
 import Darwin
 import Foundation
 
+private let german = ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] == "de"
+
+private func localized(_ de: String, _ en: String) -> String {
+    german ? de : en
+}
+
 struct UndoStatus: Decodable {
     let version: Int
     let undo_available: Bool
@@ -170,13 +176,13 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
     let textView = PreviewTextView()
     let notesView = PreviewTextView()
     let scrollView = NSScrollView()
-    let statusLabel = NSTextField(wrappingLabelWithString: "Verfügbarkeit wird geprüft …")
-    let acceptButton = NSButton(title: "Übernehmen", target: nil, action: nil)
-    let cancelButton = NSButton(title: "Abbrechen", target: nil, action: nil)
-    let undoButton = NSButton(title: "Letzte Ersetzung zurücknehmen", target: nil, action: nil)
-    private let acceptMenuItem = NSMenuItem(title: "Übernehmen", action: nil, keyEquivalent: "\r")
+    let statusLabel = NSTextField(wrappingLabelWithString: localized("Verfügbarkeit wird geprüft …", "Checking availability…"))
+    let acceptButton = NSButton(title: localized("Übernehmen", "Apply"), target: nil, action: nil)
+    let cancelButton = NSButton(title: localized("Abbrechen", "Cancel"), target: nil, action: nil)
+    let undoButton = NSButton(title: localized("Letzte Ersetzung zurücknehmen", "Undo Last Replacement"), target: nil, action: nil)
+    private let acceptMenuItem = NSMenuItem(title: localized("Übernehmen", "Apply"), action: nil, keyEquivalent: "\r")
     private let undoMenuItem = NSMenuItem(
-        title: "Letzte Ersetzung zurücknehmen", action: nil, keyEquivalent: "z")
+        title: localized("Letzte Ersetzung zurücknehmen", "Undo Last Replacement"), action: nil, keyEquivalent: "z")
     private let completion: (PreviewAction) -> Void
     private let settingsCLI: URL
     private var settingsProcess: Process?
@@ -201,7 +207,7 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
                 backing: .buffered, defer: false)
         }
         super.init()
-        window.title = "Markdown-Vorschau — md-clip"
+        window.title = localized("Markdown-Vorschau — md-clip", "Markdown Preview — md-clip")
         window.contentMinSize = NSSize(width: 640, height: 520)
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -236,17 +242,19 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
     }
 
     private func addHeader(to stack: NSStackView, text: String) {
-        let title = NSTextField(labelWithString: "Markdown vor dem Ersetzen prüfen")
+        let title = NSTextField(labelWithString: localized("Markdown vor dem Ersetzen prüfen", "Review Markdown before replacing"))
         title.font = .systemFont(ofSize: 17, weight: .semibold)
         let explanation = NSTextField(
             wrappingLabelWithString:
-                "Das Clipboard wird erst nach Übernehmen ersetzt. Der Text ist schreibgeschützt; lange Zeilen werden nur zur Anzeige umgebrochen."
+                localized("Das Clipboard wird erst nach Übernehmen ersetzt. Der Text ist schreibgeschützt; lange Zeilen werden nur zur Anzeige umgebrochen.", "Click Apply to replace the clipboard contents. This text is read-only. Long lines wrap for display only.")
         )
         explanation.font = .systemFont(ofSize: 12)
         explanation.textColor = .secondaryLabelColor
+        let characters = text.unicodeScalars.count
+        let lines = text.unicodeScalars.reduce(1) { $0 + ($1.value == 10 ? 1 : 0) }
         let counts = NSTextField(
             labelWithString:
-                "\(text.unicodeScalars.count) Zeichen · \(text.unicodeScalars.reduce(1) { $0 + ($1.value == 10 ? 1 : 0) }) Zeilen"
+                "\(characters) \(localized("Zeichen", characters == 1 ? "character" : "characters")) · \(lines) \(localized(lines == 1 ? "Zeile" : "Zeilen", lines == 1 ? "line" : "lines"))"
         )
         counts.font = .systemFont(ofSize: 12)
         counts.textColor = .secondaryLabelColor
@@ -256,7 +264,7 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
 
     private func addNotes(to stack: NSStackView, notes: String) {
         configureTextView(notesView, text: notes, font: .systemFont(ofSize: 12))
-        notesView.setAccessibilityLabel("Quelle und Konvertierungshinweise")
+        notesView.setAccessibilityLabel(localized("Quelle und Konvertierungshinweise", "Source and conversion notes"))
         let notesScroll = NSScrollView()
         notesScroll.borderType = .bezelBorder
         notesScroll.hasVerticalScroller = true
@@ -272,7 +280,7 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
 
     private func addMarkdown(to stack: NSStackView, text: String) {
         configureTextView(textView, text: text, font: .monospacedSystemFont(ofSize: 13, weight: .regular))
-        textView.setAccessibilityLabel("Markdown-Ergebnis")
+        textView.setAccessibilityLabel(localized("Markdown-Ergebnis", "Markdown output"))
         textView.setAccessibilityIdentifier("md-clip-preview-content")
         scrollView.borderType = .bezelBorder
         scrollView.hasVerticalScroller = true
@@ -286,7 +294,7 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
     private func addStatus(to stack: NSStackView) {
         statusLabel.font = .systemFont(ofSize: 12)
         statusLabel.textColor = .secondaryLabelColor
-        statusLabel.setAccessibilityLabel("Vorschau-Status")
+        statusLabel.setAccessibilityLabel(localized("Vorschau-Status", "Preview status"))
         stack.addArrangedSubview(statusLabel)
         statusLabel.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
     }
@@ -302,6 +310,7 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
         footer.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         for button in [undoButton, cancelButton, acceptButton] {
             button.bezelStyle = .rounded
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 32).isActive = true
             button.target = self
             button.setAccessibilityLabel(button.title)
@@ -315,7 +324,7 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
         cancelButton.keyEquivalentModifierMask = []
         undoButton.action = #selector(undo)
         undoButton.toolTip =
-            "Die vorige Ersetzung zurücknehmen: einmalig, zehn Minuten und nur bis zum nächsten Kopieren."
+            localized("Die vorige Ersetzung zurücknehmen: einmalig, zehn Minuten und nur bis zum nächsten Kopieren.", "Undo the last replacement once, within ten minutes and before copying again.")
         acceptButton.isEnabled = false
         undoButton.isEnabled = false
         window.defaultButtonCell = acceptButton.cell as? NSButtonCell
@@ -359,26 +368,26 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
         let menu = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        let settings = NSMenuItem(title: "Einstellungen…", action: #selector(openSettings), keyEquivalent: ",")
+        let settings = NSMenuItem(title: localized("Einstellungen…", "Settings…"), action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         appMenu.addItem(settings)
         appMenu.addItem(.separator())
-        let quit = NSMenuItem(title: "Vorschau schließen", action: #selector(cancel), keyEquivalent: "q")
+        let quit = NSMenuItem(title: localized("Vorschau schließen", "Close Preview"), action: #selector(cancel), keyEquivalent: "q")
         quit.target = self
         appMenu.addItem(quit)
         appItem.submenu = appMenu
         menu.addItem(appItem)
         let editItem = NSMenuItem()
-        let edit = NSMenu(title: "Bearbeiten")
+        let edit = NSMenu(title: localized("Bearbeiten", "Edit"))
         undoMenuItem.target = self
         undoMenuItem.action = #selector(undo)
         undoMenuItem.isEnabled = false
         edit.addItem(undoMenuItem)
         edit.addItem(.separator())
-        edit.addItem(NSMenuItem(title: "Kopieren", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        edit.addItem(NSMenuItem(title: localized("Kopieren", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
         edit.addItem(
             NSMenuItem(
-                title: "Alles auswählen", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+                title: localized("Alles auswählen", "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
         acceptMenuItem.action = #selector(accept)
         acceptMenuItem.keyEquivalentModifierMask = .command
         acceptMenuItem.target = self
@@ -401,8 +410,8 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
             undoMenuItem.isEnabled = value.undo_available
             message =
                 value.pending_valid
-                ? "Bereit zum Übernehmen."
-                : "Diese Vorschau ist nicht mehr gültig. Clipboard geändert oder Sicherung nicht mehr verfügbar; bitte neu starten."
+                ? localized("Bereit zum Übernehmen.", "Ready to apply.")
+                : localized("Diese Vorschau ist nicht mehr gültig. Clipboard geändert oder Sicherung nicht mehr verfügbar; bitte neu starten.", "This preview has expired. The clipboard changed or the backup is unavailable. Open a new preview.")
             statusLabel.textColor = value.pending_valid ? .secondaryLabelColor : .systemOrange
         case .failure:
             status = nil
@@ -410,7 +419,7 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
             acceptMenuItem.isEnabled = false
             undoButton.isEnabled = false
             undoMenuItem.isEnabled = false
-            message = "Statusprüfung fehlgeschlagen. Bitte Vorschau schließen."
+            message = localized("Statusprüfung fehlgeschlagen. Bitte Vorschau schließen.", "Could not check the status. Please close the preview.")
             statusLabel.textColor = .systemRed
         }
         if statusLabel.stringValue != message {
@@ -452,7 +461,7 @@ final class PreviewController: NSObject, NSWindowDelegate, NSMenuItemValidation 
     private func showSettingsError() {
         guard !finishing else { return }
         let alert = NSAlert()
-        alert.messageText = "Einstellungen konnten nicht geöffnet oder gespeichert werden."
+        alert.messageText = localized("Einstellungen konnten nicht geöffnet oder gespeichert werden.", "Could not open or save settings.")
         alert.beginSheetModal(for: window)
     }
 
@@ -588,7 +597,7 @@ enum PreviewProgram {
             input = try PreviewInput(arguments: CommandLine.arguments)
         } catch {
             let message =
-                "Vorschau benötigt lesbaren UTF-8-Inhalt bis 64 MiB, Hinweise und einen Undo-Helfer.\n"
+                localized("Vorschau benötigt lesbaren UTF-8-Inhalt bis 64 MiB, Hinweise und einen Undo-Helfer.\n", "Preview requires readable UTF-8 text up to 64 MiB, notes and an undo helper.\n")
             FileHandle.standardError.write(Data(message.utf8))
             exit(64)
         }

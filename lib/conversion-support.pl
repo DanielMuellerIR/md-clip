@@ -2,6 +2,10 @@
 use strict;
 use warnings;
 
+sub localized {
+    return ($ENV{MD_CLIP_LANGUAGE} // '') eq 'de' ? $_[0] : $_[1];
+}
+
 sub has_visible_text {
     my ($bytes) = @_;
     # utf8::decode ist auch mit Debians perl-base ohne Encode.pm verfügbar.
@@ -14,7 +18,7 @@ sub append_result {
     my ($code, $count) = @_;
     my $path = $ENV{MD_CLIP_RESULT_FILE};
     return unless defined $path && length $path;
-    my $error = "Konvertierungsbericht konnte nicht geschrieben werden.\n";
+    my $error = localized("Konvertierungsbericht konnte nicht geschrieben werden.\n", "Could not write the conversion report.\n");
     open(my $file, '>>:raw', $path) or die $error;
     print {$file} "$code\t$count\n" or die $error;
     close($file) or die $error;
@@ -26,7 +30,7 @@ sub check_rtf_header {
     my $first = 1;
     while (length($head) < 7) {
         my $count = read($input, my $chunk, 4096);
-        die "RTF-Kopf konnte nicht gelesen werden.\n" unless defined $count;
+        die localized("RTF-Kopf konnte nicht gelesen werden.\n", "Could not read the RTF header.\n") unless defined $count;
         last unless $count;
         $head .= $chunk;
         $head =~ s/\A\xEF\xBB\xBF// if $first;
@@ -48,7 +52,7 @@ unless (caller) {
     } elsif ($mode eq 'rtf-header' && @ARGV <= 1) {
         my $input = \*STDIN;
         if (@ARGV) {
-            open($input, '<:raw', $ARGV[0]) or die "RTF-Quelle konnte nicht geöffnet werden.\n";
+            open($input, '<:raw', $ARGV[0]) or die localized("RTF-Quelle konnte nicht geöffnet werden.\n", "Could not open the RTF source.\n");
         }
         exit(check_rtf_header($input) ? 0 : 1);
     } elsif ($mode eq 'rtf-newlines' && !@ARGV) {
@@ -59,7 +63,7 @@ unless (caller) {
             print;
         }
     } else {
-        die "Konvertierungsprüfung: visible, rtf-header [DATEI] oder rtf-newlines erwartet.\n";
+        die localized("Konvertierungsprüfung: visible, rtf-header [DATEI] oder rtf-newlines erwartet.\n", "Conversion check: expected visible, rtf-header [FILE] or rtf-newlines.\n");
     }
 }
 

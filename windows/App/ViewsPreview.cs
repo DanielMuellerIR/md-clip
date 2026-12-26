@@ -31,7 +31,7 @@ internal sealed class PreviewView : Window
         Height = 700;
         MinWidth = 656;
         MinHeight = 560;
-        Title = "Markdown-Vorschau — md-clip";
+        Title = UiText.Pick("Markdown-Vorschau — md-clip", "Markdown Preview — md-clip");
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ViewTheme.Apply(this, "md-clip-preview", dark);
         SourceInitialized += (_, _) =>
@@ -56,26 +56,26 @@ internal sealed class PreviewView : Window
         }
         Content = panel;
 
-        var title = ViewControls.Label("Markdown vor dem Ersetzen prüfen", 17);
+        var title = ViewControls.Label(UiText.Pick("Markdown vor dem Ersetzen prüfen", "Review Markdown before replacing"), 17);
         title.FontWeight = FontWeights.Bold;
         title.Margin = new Thickness(0, 0, 0, 8);
         ViewControls.Place(layout, title, 0);
-        var explanation = ViewControls.Label("Das Clipboard wird erst nach Übernehmen ersetzt. Der Text ist schreibgeschützt; lange Zeilen werden nur zur Anzeige umgebrochen.", color: ViewColor.Secondary);
+        var explanation = ViewControls.Label(UiText.Pick("Das Clipboard wird erst nach Übernehmen ersetzt. Der Text ist schreibgeschützt; lange Zeilen werden nur zur Anzeige umgebrochen.", "Click Apply to replace the clipboard contents. This text is read-only. Long lines wrap for display only."), color: ViewColor.Secondary);
         explanation.FontSize = 12.8;
         explanation.Margin = new Thickness(0, 0, 0, 8);
         ViewControls.Place(layout, explanation, 1);
         var metrics = MeasureText(text);
-        var count = ViewControls.Label($"{metrics.Characters} Zeichen · {metrics.Lines} Zeilen", color: ViewColor.Secondary);
+        var count = ViewControls.Label((UiText.German ? $"{metrics.Characters} Zeichen · {metrics.Lines} {(metrics.Lines == 1 ? "Zeile" : "Zeilen")}" : $"{metrics.Characters} {(metrics.Characters == 1 ? "character" : "characters")} · {metrics.Lines} {(metrics.Lines == 1 ? "line" : "lines")}"), color: ViewColor.Secondary);
         count.FontSize = 12.8;
         count.Margin = new Thickness(0, 0, 0, 8);
         ViewControls.Place(layout, count, 2);
 
         string trimmedNotes = notes.Trim('\r', '\n', '\v', '\f', '\u0085', '\u2028', '\u2029');
-        notesBox = Document(trimmedNotes, "Quelle und Konvertierungshinweise", "md-clip-preview-notes", 0);
+        notesBox = Document(trimmedNotes, UiText.Pick("Quelle und Konvertierungshinweise", "Source and conversion notes"), "md-clip-preview-notes", 0);
         notesBox.Height = Math.Clamp(MeasureText(trimmedNotes).Lines * 17 + 16, 52, 112);
         ViewControls.Place(layout, notesBox, 3);
 
-        var markdown = Document(text, "Markdown-Ergebnis", "md-clip-preview-content", 1);
+        var markdown = Document(text, UiText.Pick("Markdown-Ergebnis", "Markdown output"), "md-clip-preview-content", 1);
         // Mit Auto würde WPF den ganzen Text synchron vermessen. Eine feste
         // Scrollbar-Spalte erlaubt schrittweises Layout großer Dokumente.
         markdown.VerticalScrollBarVisibility = ScrollBarVisibility.Visible;
@@ -86,11 +86,11 @@ internal sealed class PreviewView : Window
         markdown.FontSize = 13.75;
         ViewControls.Place(layout, markdown, 4);
 
-        statusLabel = ViewControls.Label("Verfügbarkeit wird geprüft …", color: ViewColor.Secondary);
+        statusLabel = ViewControls.Label(UiText.Pick("Verfügbarkeit wird geprüft …", "Checking availability…"), color: ViewColor.Secondary);
         statusLabel.FontSize = 12.8;
         statusLabel.Margin = new Thickness(0, 0, 0, 8);
         AutomationProperties.SetAutomationId(statusLabel, "md-clip-preview-status");
-        AutomationProperties.SetHelpText(statusLabel, "Vorschau-Status");
+        AutomationProperties.SetHelpText(statusLabel, UiText.Pick("Vorschau-Status", "Preview status"));
         AutomationProperties.SetLiveSetting(statusLabel, AutomationLiveSetting.Polite);
         ViewControls.Place(layout, statusLabel, 5);
 
@@ -99,17 +99,17 @@ internal sealed class PreviewView : Window
         actions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        undo = ViewControls.CreateButton("Letzte Ersetzung zurücknehmen", "md-clip-preview-undo");
-        undo.ToolTip = "Die vorige Ersetzung zurücknehmen: einmalig, zehn Minuten und nur bis zum nächsten Kopieren.";
+        undo = ViewControls.CreateButton(UiText.Pick("Letzte Ersetzung zurücknehmen", "Undo Last Replacement"), "md-clip-preview-undo");
+        undo.ToolTip = UiText.Pick("Die vorige Ersetzung zurücknehmen: einmalig, zehn Minuten und nur bis zum nächsten Kopieren.", "Undo the last replacement once, within ten minutes and before copying again.");
         undo.MinWidth = 219;
         undo.TabIndex = 2;
         undo.IsEnabled = false;
         undo.Click += (_, _) => FinishIfEnabled(undo, 5);
-        cancel = ViewControls.CreateButton("Abbrechen", "md-clip-preview-cancel");
+        cancel = ViewControls.CreateButton(UiText.Pick("Abbrechen", "Cancel"), "md-clip-preview-cancel");
         cancel.MinWidth = 90;
         cancel.TabIndex = 3;
         cancel.Click += (_, _) => Finish(4);
-        accept = ViewControls.CreateButton("Übernehmen", "md-clip-preview-accept", primary: true);
+        accept = ViewControls.CreateButton(UiText.Pick("Übernehmen", "Apply"), "md-clip-preview-accept", primary: true);
         accept.MinWidth = 103;
         accept.Margin = new Thickness(12, 0, 0, 0);
         accept.TabIndex = 4;
@@ -201,8 +201,8 @@ internal sealed class PreviewView : Window
         AutomationProperties.SetName(document, label);
         AutomationProperties.SetAutomationId(document, id);
         var menu = new ContextMenu();
-        menu.Items.Add(new MenuItem { Header = "Kopieren", Command = ApplicationCommands.Copy, CommandTarget = document });
-        menu.Items.Add(new MenuItem { Header = "Alles auswählen", Command = ApplicationCommands.SelectAll, CommandTarget = document });
+        menu.Items.Add(new MenuItem { Header = UiText.Pick("Kopieren", "Copy"), Command = ApplicationCommands.Copy, CommandTarget = document });
+        menu.Items.Add(new MenuItem { Header = UiText.Pick("Alles auswählen", "Select All"), Command = ApplicationCommands.SelectAll, CommandTarget = document });
         document.ContextMenu = menu;
         if (tabIndex == 0)
         {
@@ -261,9 +261,9 @@ internal sealed class PreviewView : Window
 
         string message = value switch
         {
-            { Valid: true } => "Bereit zum Übernehmen.",
-            null => "Statusprüfung fehlgeschlagen. Bitte Vorschau schließen.",
-            _ => "Diese Vorschau ist nicht mehr gültig. Clipboard geändert oder Sicherung nicht mehr verfügbar; bitte neu starten.",
+            { Valid: true } => UiText.Pick("Bereit zum Übernehmen.", "Ready to apply."),
+            null => UiText.Pick("Statusprüfung fehlgeschlagen. Bitte Vorschau schließen.", "Could not check the status. Please close the preview."),
+            _ => UiText.Pick("Diese Vorschau ist nicht mehr gültig. Clipboard geändert oder Sicherung nicht mehr verfügbar; bitte neu starten.", "This preview has expired. The clipboard changed or the backup is unavailable. Open a new preview."),
         };
         if (statusLabel.Text == message)
             return;

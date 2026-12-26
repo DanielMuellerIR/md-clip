@@ -33,7 +33,7 @@ case "$(uname -s)" in
   Linux)  PLATFORM="linux" ;;
   *)
     # Kein `die` möglich — die Funktion ist hier noch nicht definiert.
-    printf 'md-clip: Nicht unterstützte Plattform: %s (unterstützt: macOS, Linux)\n' "$(uname -s)" >&2
+    printf 'md-clip: Unsupported platform / Nicht unterstützte Plattform: %s (macOS, Linux)\n' "$(uname -s)" >&2
     exit 2
     ;;
 esac
@@ -52,34 +52,6 @@ fi
 # Reihenfolge Apple Silicon, Intel ergänzen.
 if [ "$PLATFORM" = "macos" ]; then
   export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-fi
-
-# Gleicher GUI-Stolperstein wie beim PATH: GUI-Prozesse haben oft entweder
-# kein Locale gesetzt oder das C/POSIX-Locale, das Bytes über 0x7F als
-# „undefiniert" behandelt. Folge: pandoc, perl, sed interpretieren UTF-8-
-# Bytes falsch, Umlaute (ä = 0xc3 0xa4) werden zerlegt und kommen als
-# „Ã¤" oder „√§" o.ä. raus.
-# Auf macOS setzen wir LC_ALL hart auf en_US.UTF-8 — Clipboard-Inhalte sind
-# dort immer UTF-8, und sowohl pandoc/perl/sed ALS AUCH pbcopy/pbpaste
-# arbeiten nur dann korrekt mit UTF-8, wenn LC_ALL auf eine NAMED
-# UTF-8-Locale (lang.UTF-8) gesetzt ist. Mit LC_ALL=C/leer/bare UTF-8
-# interpretieren pbcopy/pbpaste die Bytes als MacRoman.
-#
-# Auf Linux wäre en_US.UTF-8 die FALSCHE Wahl: Locales müssen dort erst
-# erzeugt werden (`locale-gen`), und auf einem deutschen System oder in
-# einem schlanken Container existiert en_US.UTF-8 schlicht nicht. Ein
-# nicht existierendes LC_ALL lässt perl mit „Falling back to the standard
-# locale" auf stderr meckern und kippt die Zeichenbehandlung zurück auf C
-# — genau der Umlaut-Salat, den wir vermeiden wollen. C.UTF-8 dagegen ist
-# in glibc fest eingebaut, braucht kein locale-gen und ist damit auf jedem
-# Linux verfügbar. pbcopy/pbpaste, der einzige Grund für eine benannte
-# Sprach-Locale, gibt es hier ohnehin nicht.
-if [ "$PLATFORM" = "macos" ]; then
-  export LC_ALL=en_US.UTF-8
-  export LANG=en_US.UTF-8
-else
-  export LC_ALL=C.UTF-8
-  export LANG=C.UTF-8
 fi
 
 # ---------- Konstanten ----------
@@ -111,6 +83,45 @@ resolve_script_path() {
 SCRIPT_PATH="$(resolve_script_path "${BASH_SOURCE[0]}")"
 SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+# Das Bundle hält Laufzeitdateien neben der CLI, der Checkout in lib/.
+RUNTIME_DIR="$PROJECT_ROOT/lib"
+if [ -f "$SCRIPT_DIR/pipeline.sh" ] || [ -f "$SCRIPT_DIR/platform.sh" ]; then RUNTIME_DIR="$SCRIPT_DIR"; fi
+if [ ! -f "$RUNTIME_DIR/language.sh" ] || [ ! -s "$RUNTIME_DIR/language.sh" ] || [ ! -r "$RUNTIME_DIR/language.sh" ]; then
+  printf 'md-clip: Missing language module / Sprachmodul fehlt: %s\n' "$RUNTIME_DIR/language.sh" >&2
+  exit 2
+fi
+# shellcheck source=../lib/language.sh
+source "$RUNTIME_DIR/language.sh"
+select_language "$PLATFORM"
+
+# Gleicher GUI-Stolperstein wie beim PATH: GUI-Prozesse haben oft entweder
+# kein Locale gesetzt oder das C/POSIX-Locale, das Bytes über 0x7F als
+# „undefiniert" behandelt. Folge: pandoc, perl, sed interpretieren UTF-8-
+# Bytes falsch, Umlaute (ä = 0xc3 0xa4) werden zerlegt und kommen als
+# „Ã¤" oder „√§" o.ä. raus.
+# Auf macOS setzen wir LC_ALL hart auf en_US.UTF-8 — Clipboard-Inhalte sind
+# dort immer UTF-8, und sowohl pandoc/perl/sed ALS AUCH pbcopy/pbpaste
+# arbeiten nur dann korrekt mit UTF-8, wenn LC_ALL auf eine NAMED
+# UTF-8-Locale (lang.UTF-8) gesetzt ist. Mit LC_ALL=C/leer/bare UTF-8
+# interpretieren pbcopy/pbpaste die Bytes als MacRoman.
+#
+# Auf Linux wäre en_US.UTF-8 die FALSCHE Wahl: Locales müssen dort erst
+# erzeugt werden (`locale-gen`), und auf einem deutschen System oder in
+# einem schlanken Container existiert en_US.UTF-8 schlicht nicht. Ein
+# nicht existierendes LC_ALL lässt perl mit „Falling back to the standard
+# locale" auf stderr meckern und kippt die Zeichenbehandlung zurück auf C
+# — genau der Umlaut-Salat, den wir vermeiden wollen. C.UTF-8 dagegen ist
+# in glibc fest eingebaut, braucht kein locale-gen und ist damit auf jedem
+# Linux verfügbar. pbcopy/pbpaste, der einzige Grund für eine benannte
+# Sprach-Locale, gibt es hier ohnehin nicht.
+if [ "$PLATFORM" = "macos" ]; then
+  export LC_ALL=en_US.UTF-8
+  export LANG=en_US.UTF-8
+else
+  export LC_ALL=C.UTF-8
+  export LANG=C.UTF-8
+fi
+
 BUNDLE_MACOS_DIR=""
 if [ "$PLATFORM" = macos ]; then
   BUNDLE_MACOS_DIR=$(cd -P "$SCRIPT_DIR/../../MacOS" 2>/dev/null && pwd || true)
@@ -203,11 +214,81 @@ err() {
 die() {
   local code="$1"; shift
   err "$*"
-  notify "Fehler: $*"
+  notify "$(msg "Fehler: $*" "Error: $*")"
   exit "$code"
 }
 
 usage() {
+  if [ "$MD_CLIP_LANGUAGE" = en ]; then
+    cat <<'EOF'
+md-clip — Convert clipboard contents to Markdown.
+
+USAGE
+  md-clip [OPTIONS]
+
+OPTIONS
+      --stdin          Read stdin. Requires --from html|rtf|plain.
+      --input FILE     Read a file. Auto detects .html/.htm/.rtf/.txt/.md.
+      --doctor         Check capabilities and dependencies without reading
+                       the clipboard.
+      --json           Print --doctor results as JSON.
+      --preview        Show the result on stderr and confirm --replace in
+                       the terminal. Canceling returns exit code 4.
+      --preview-window Review before --replace in a native macOS window.
+                       Requires the preview helper. Canceling returns 4.
+      --strict         Reject known structural simplifications and fallback
+                       from rich text to plain text (exit code 3).
+      --images MODE    Keep images, use alt text or remove images:
+                       keep|alt|omit (default: keep).
+      --tables MODE    Reject complex tables or render them as labeled text:
+                       reject|text (default: reject).
+  -r, --replace        Write the result to the clipboard instead of stdout.
+                       Back up the clipboard for undo when possible.
+      --undo-mode MODE Set this replacement only: always (default), ask, safe.
+      --set-undo-mode MODE  Save the mode: always, ask or safe.
+      --get-undo-mode  Show the saved mode.
+      --settings       Open settings (macOS).
+      --undo           Undo the last successful replacement once, within
+                       ten minutes and before copying again.
+  -p, --plain          Pass plain text through unchanged. With --replace,
+                       remove all rich formats from the clipboard.
+  -f, --from FORMAT    Select input format: auto|html|rtf|plain (default: auto).
+  -t, --to FORMAT      Select the Pandoc dialect: gfm|markdown|commonmark
+                       (default: gfm, commonmark includes pipe tables).
+  -q, --quiet          Suppress status messages on stderr.
+  -n, --notify         Show a desktop notification on success.
+      --check-updates  Check for updates in the macOS app (Sparkle dialog).
+                       For Git installations, use git pull.
+  -V, --verbose        Show diagnostics, including source and conversion path.
+  -v, --version        Show the version.
+  -h, --help           Show this help.
+
+SOURCES AND LIMITATIONS
+  Auto tries HTML, RTF, then plain text. For Word HTML, it tries RTF first.
+  It uses the first successful result without comparing the contents.
+  --from html|rtf|plain selects one format and disables fallback.
+  Auto detects files by extension. Stdin requires an explicit format.
+  HTML code blocks keep indentation, including in lists and without a language.
+  RTF may lose code semantics, list numbering, link titles or images.
+  --images keep preserves image references but does not extract Word images.
+  --strict checks known simplifications and fallbacks. Other losses are possible.
+  Status goes to stderr and content to stdout. --verbose shows the source.
+
+EXIT CODES
+  0  Success
+  1  Unreadable source or backup, expired undo or changed clipboard
+  2  Invalid arguments, invalid file or missing dependency
+  3  Cannot represent the conversion or write the output
+  4  Preview or confirmation canceled
+
+EXAMPLES
+  md-clip                     # Write to stdout
+  md-clip --replace           # Replace clipboard contents with Markdown
+  md-clip -p -r               # Keep only plain text on the clipboard
+  md-clip --verbose           # Show the selected conversion path
+EOF
+    return
+  fi
   cat <<'EOF'
 md-clip — Clipboard-Inhalt nach Markdown konvertieren.
 
@@ -282,10 +363,10 @@ EOF
 }
 
 check_native_preview() {
-  [ "$PLATFORM" = macos ] || { err "Die native Fenstervorschau ist nur unter macOS verfügbar."; return 2; }
-  native_preview_available || { err "Vorschau-Helfer fehlt (install.sh ausführen oder vollständige App verwenden)."; return 2; }
+  [ "$PLATFORM" = macos ] || { err "$(msg "Die native Fenstervorschau ist nur unter macOS verfügbar." "The native preview window is only available on macOS.")"; return 2; }
+  native_preview_available || { err "$(msg "Vorschau-Helfer fehlt (install.sh ausführen oder vollständige App verwenden)." "Preview helper missing. Run install.sh or use the complete app.")"; return 2; }
   clip_undo_command status >/dev/null 2>&1 || {
-    err "Undo-Status nicht prüfbar. Helfer/Installation prüfen; eine ältere laufende Sicherung zuerst zurücknehmen oder ablaufen lassen."
+    err "$(msg "Undo-Status nicht prüfbar. Helfer/Installation prüfen; eine ältere laufende Sicherung zuerst zurücknehmen oder ablaufen lassen." "Cannot check undo status. Check the helper and installation. Restore any earlier backup or let it expire first.")"
     return 2
   }
 }
@@ -300,12 +381,9 @@ show_native_preview() {
   return "$status"
 }
 
-# Das Bundle hält Laufzeitdateien neben der CLI, der Checkout in lib/.
-RUNTIME_DIR="$PROJECT_ROOT/lib"
-if [ -f "$SCRIPT_DIR/pipeline.sh" ] || [ -f "$SCRIPT_DIR/platform.sh" ]; then RUNTIME_DIR="$SCRIPT_DIR"; fi
 for module in platform doctor conversion-report pipeline; do
   if [ ! -f "$RUNTIME_DIR/$module.sh" ] || [ ! -s "$RUNTIME_DIR/$module.sh" ] || [ ! -r "$RUNTIME_DIR/$module.sh" ]; then
-    err "Laufzeitdatei fehlt, ist leer oder nicht lesbar: $RUNTIME_DIR/$module.sh"
+    err "$(msg "Laufzeitdatei fehlt, ist leer oder nicht lesbar: $RUNTIME_DIR/$module.sh" "Runtime file missing, empty or unreadable: $RUNTIME_DIR/$module.sh")"
     exit 2
   fi
 done
@@ -323,7 +401,7 @@ source "$RUNTIME_DIR/pipeline.sh"
 select_action() {
   case "$ACTION" in
     convert|"$1") ACTION="$1" ;;
-    *) die 2 "Nur eine Aktion aus --doctor, --undo, --help, --version und --check-updates ist erlaubt." ;;
+    *) die 2 "$(msg "Nur eine Aktion aus --doctor, --undo, --help, --version und --check-updates ist erlaubt." "Choose only one action: --doctor, --undo, --help, --version or --check-updates.")" ;;
   esac
 }
 
@@ -337,12 +415,12 @@ show_version() {
   fi
   if [ -x "$SCRIPT_DIR/pandoc" ]; then
     version=$("$SCRIPT_DIR/pandoc" --version 2>/dev/null) || version=""
-    printf 'pandoc  %s (gebundelt)\n' "$(awk 'NR == 1 { print $2 }' <<< "$version")"
+    msgf 'pandoc  %s (gebundelt)\n' 'pandoc  %s (bundled)\n' "$(awk 'NR == 1 { print $2 }' <<< "$version")"
   elif command -v pandoc >/dev/null 2>&1; then
     version=$(pandoc --version 2>/dev/null) || version=""
     printf 'pandoc  %s (System)\n' "$(awk 'NR == 1 { print $2 }' <<< "$version")"
   else
-    printf 'pandoc  nicht installiert\n'
+    msgf 'pandoc  nicht installiert\n' 'pandoc  not installed\n'
   fi
 }
 
@@ -356,17 +434,17 @@ while [ "$#" -gt 0 ]; do
       shift
       case "${1:-}" in
         always|ask|safe) UNDO_MODE="$1" ;;
-        *) die 2 "Ungültiger Undo-Modus (always, ask oder safe erwartet)." ;;
+        *) die 2 "$(msg "Ungültiger Undo-Modus (always, ask oder safe erwartet)." "Invalid undo mode. Choose always, ask or safe.")" ;;
       esac ;;
     --stdin)
       CONVERSION_OPTIONS=1
-      [ "$INPUT_MODE" = clipboard ] || die 2 "Nur eine Eingabequelle erlaubt."
+      [ "$INPUT_MODE" = clipboard ] || die 2 "$(msg "Nur eine Eingabequelle erlaubt." "Choose only one input source.")"
       INPUT_MODE=stdin ;;
     --input)
       CONVERSION_OPTIONS=1
-      [ "$INPUT_MODE" = clipboard ] || die 2 "Nur eine Eingabequelle erlaubt."
+      [ "$INPUT_MODE" = clipboard ] || die 2 "$(msg "Nur eine Eingabequelle erlaubt." "Choose only one input source.")"
       shift
-      [ -n "${1:-}" ] || die 2 "--input benötigt einen Dateipfad."
+      [ -n "${1:-}" ] || die 2 "$(msg "--input benötigt einen Dateipfad." "--input requires a file path.")"
       INPUT_MODE=file; INPUT_PATH="$1" ;;
     --doctor) select_action doctor ;;
     --json) JSON=1 ;;
@@ -378,14 +456,14 @@ while [ "$#" -gt 0 ]; do
       shift
       case "${1:-}" in
         keep|alt|omit) IMAGES="$1" ;;
-        *) die 2 "Ungültiges --images: '${1:-}' (erlaubt: keep, alt, omit)" ;;
+        *) die 2 "$(msg "Ungültiges --images: '${1:-}' (erlaubt: keep, alt, omit)" "Invalid --images value: '${1:-}' (expected keep, alt or omit)")" ;;
       esac ;;
     --tables)
       CONVERSION_OPTIONS=1
       shift
       case "${1:-}" in
         reject|text) TABLES="$1" ;;
-        *) die 2 "Ungültiges --tables: '${1:-}' (erlaubt: reject, text)" ;;
+        *) die 2 "$(msg "Ungültiges --tables: '${1:-}' (erlaubt: reject, text)" "Invalid --tables value: '${1:-}' (expected reject or text)")" ;;
       esac ;;
     -r|--replace)   REPLACE=1 ;;
     -p|--plain)     PLAIN=1; CONVERSION_OPTIONS=1 ;;
@@ -395,7 +473,7 @@ while [ "$#" -gt 0 ]; do
       shift
       case "${1:-}" in
         auto|html|rtf|plain) FROM="$1" ;;
-        *) die 2 "Ungültiges --from: '${1:-}' (erlaubt: auto, html, rtf, plain)" ;;
+        *) die 2 "$(msg "Ungültiges --from: '${1:-}' (erlaubt: auto, html, rtf, plain)" "Invalid --from value: '${1:-}' (expected auto, html, rtf or plain)")" ;;
       esac
       ;;
     -t|--to)
@@ -403,7 +481,7 @@ while [ "$#" -gt 0 ]; do
       shift
       case "${1:-}" in
         gfm|markdown|commonmark) TO="$1" ;;
-        *) die 2 "Ungültiges --to: '${1:-}' (erlaubt: gfm, markdown, commonmark)" ;;
+        *) die 2 "$(msg "Ungültiges --to: '${1:-}' (erlaubt: gfm, markdown, commonmark)" "Invalid --to value: '${1:-}' (expected gfm, markdown or commonmark)")" ;;
       esac
       ;;
     -q|--quiet)     QUIET=1 ;;
@@ -415,12 +493,12 @@ while [ "$#" -gt 0 ]; do
     --)
       shift
       if [ "$#" -gt 0 ]; then
-        die 2 "Unerwartetes Argument: $1 (siehe --help)"
+        die 2 "$(msg "Unerwartetes Argument: $1 (siehe --help)" "Unexpected argument: $1 (see --help)")"
       fi
       break
       ;;
-    -*) die 2 "Unbekannte Option: $1 (siehe --help)" ;;
-    *)  die 2 "Unerwartetes Argument: $1 (siehe --help)" ;;
+    -*) die 2 "$(msg "Unbekannte Option: $1 (siehe --help)" "Unknown option: $1 (see --help)")" ;;
+    *)  die 2 "$(msg "Unerwartetes Argument: $1 (siehe --help)" "Unexpected argument: $1 (see --help)")" ;;
   esac
   shift
 done
@@ -432,55 +510,55 @@ unset MD_CLIP_WIN_PERL_HEX
 export MD_CLIP_STRICT="$STRICT"
 export MD_CLIP_IMAGES="$IMAGES"
 export MD_CLIP_TABLES="$TABLES"
-[ "$JSON" -eq 0 ] || [ "$ACTION" = doctor ] || die 2 "--json benötigt --doctor."
+[ "$JSON" -eq 0 ] || [ "$ACTION" = doctor ] || die 2 "$(msg "--json benötigt --doctor." "--json requires --doctor.")"
 if [ "$ACTION" != convert ]; then
   [ "$CONVERSION_OPTIONS" -eq 0 ] && [ "$REPLACE" -eq 0 ] && [ "$PREVIEW" -eq 0 ] ||
-    die 2 "Die gewählte Aktion ist nicht mit Konvertierungsoptionen kombinierbar."
+    die 2 "$(msg "Die gewählte Aktion ist nicht mit Konvertierungsoptionen kombinierbar." "The selected action does not accept conversion options.")"
 fi
 case "$ACTION" in
-  get-mode) read_undo_mode || die 2 "Undo-Einstellung nicht lesbar."; exit 0 ;;
-  set-mode) save_undo_mode "$UNDO_MODE" || die 2 "Undo-Einstellung nicht gespeichert."; exit 0 ;;
+  get-mode) read_undo_mode || die 2 "$(msg "Undo-Einstellung nicht lesbar." "Cannot read the undo setting.")"; exit 0 ;;
+  set-mode) save_undo_mode "$UNDO_MODE" || die 2 "$(msg "Undo-Einstellung nicht gespeichert." "Could not save the undo setting.")"; exit 0 ;;
   settings)
-    [ "$PLATFORM" = macos ] || die 2 "Bitte --set-undo-mode always|ask|safe verwenden."
-    UNDO_MODE=$(read_undo_mode) || die 2 "Undo-Einstellung nicht lesbar."
-    choose_undo_mode "$UNDO_MODE" || die 2 "Einstellungen konnten nicht geöffnet oder gespeichert werden."
+    [ "$PLATFORM" = macos ] || die 2 "$(msg "Bitte --set-undo-mode always|ask|safe verwenden." "Use --set-undo-mode always|ask|safe.")"
+    UNDO_MODE=$(read_undo_mode) || die 2 "$(msg "Undo-Einstellung nicht lesbar." "Cannot read the undo setting.")"
+    choose_undo_mode "$UNDO_MODE" || die 2 "$(msg "Einstellungen konnten nicht geöffnet oder gespeichert werden." "Could not open or save settings.")"
     exit 0 ;;
   help) usage; exit 0 ;;
   version) show_version; exit 0 ;;
   updates)
     if [ -z "$BUNDLE_MACOS_DIR" ] || [ ! -x "$BUNDLE_MACOS_DIR/md-clip-updater" ]; then
-      die 2 "Die Update-Suche gibt es nur in der macOS-App-Installation (md-clip.app). Diese Installation wird per git pull bzw. install.sh aktualisiert."
+      die 2 "$(msg "Die Update-Suche gibt es nur in der macOS-App-Installation (md-clip.app). Diese Installation wird per git pull bzw. install.sh aktualisiert." "Update checks are only available in the macOS app (md-clip.app). Update this installation with git pull or install.sh.")"
     fi
     exec "$BUNDLE_MACOS_DIR/md-clip-updater" --interactive
     ;;
   undo)
     check_dependencies write || exit 2
     clip_restore || exit $?
-    log "md-clip: Ursprüngliche Clipboard-Formate wiederhergestellt."
-    notify "Ursprüngliche Clipboard-Formate wiederhergestellt."
+    log "$(msg "md-clip: Ursprüngliche Clipboard-Formate wiederhergestellt." "md-clip: Original clipboard formats restored.")"
+    notify "$(msg "Ursprüngliche Clipboard-Formate wiederhergestellt." "Original clipboard formats restored.")"
     exit 0
     ;;
   doctor) doctor; exit 0 ;;
 esac
-[ -z "$UNDO_MODE" ] || [ "$REPLACE" -eq 1 ] || die 2 "--undo-mode benötigt --replace."
-[ "$PREVIEW" -eq 0 ] || [ "$REPLACE" -eq 1 ] || die 2 "--preview benötigt --replace."
+[ -z "$UNDO_MODE" ] || [ "$REPLACE" -eq 1 ] || die 2 "$(msg "--undo-mode benötigt --replace." "--undo-mode requires --replace.")"
+[ "$PREVIEW" -eq 0 ] || [ "$REPLACE" -eq 1 ] || die 2 "$(msg "--preview benötigt --replace." "--preview requires --replace.")"
 if [ "$NATIVE_PREVIEW" -eq 1 ]; then
-  [ "$REPLACE" -eq 1 ] && [ "$PREVIEW" -eq 0 ] || die 2 "--preview-window benötigt --replace und ist nicht mit --preview kombinierbar."
+  [ "$REPLACE" -eq 1 ] && [ "$PREVIEW" -eq 0 ] || die 2 "$(msg "--preview-window benötigt --replace und ist nicht mit --preview kombinierbar." "--preview-window requires --replace and cannot be combined with --preview.")"
   check_native_preview || exit 2
 fi
 if [ "$PLAIN" -eq 1 ]; then
-  case "$FROM" in auto|plain) FROM=plain ;; *) die 2 "--plain widerspricht --from $FROM." ;; esac
+  case "$FROM" in auto|plain) FROM=plain ;; *) die 2 "$(msg "--plain widerspricht --from $FROM." "--plain conflicts with --from $FROM.")" ;; esac
 fi
 if [ "$INPUT_MODE" != clipboard ] && [ "$FROM" = auto ]; then
   case "$INPUT_MODE:$INPUT_PATH" in
     file:*.html|file:*.htm) FROM=html ;;
     file:*.rtf) FROM=rtf ;;
     file:*.txt|file:*.md) FROM=plain ;;
-    *) die 2 "Für diese Eingabe --from html|rtf|plain angeben." ;;
+    *) die 2 "$(msg "Für diese Eingabe --from html|rtf|plain angeben." "Specify --from html|rtf|plain for this input.")" ;;
   esac
 fi
 if [ "$INPUT_MODE" = file ]; then
-  [ -f "$INPUT_PATH" ] && [ -r "$INPUT_PATH" ] || die 2 "Eingabedatei ist keine lesbare reguläre Datei: $INPUT_PATH"
+  [ -f "$INPUT_PATH" ] && [ -r "$INPUT_PATH" ] || die 2 "$(msg "Eingabedatei ist keine lesbare reguläre Datei: $INPUT_PATH" "Input is not a readable regular file: $INPUT_PATH")"
 fi
 if [ "$INPUT_MODE" = clipboard ]; then check_dependencies read || exit 2; fi
 if [ "$REPLACE" -eq 1 ]; then check_dependencies write || exit 2; fi
@@ -553,7 +631,7 @@ trap 'handle_interrupt 143' TERM
 
 if [ "$REPLACE" -eq 1 ]; then
   if [ -z "$UNDO_MODE" ]; then
-    UNDO_MODE=$(read_undo_mode) || die 2 "Ungültige Undo-Einstellung. Bitte --set-undo-mode verwenden."
+    UNDO_MODE=$(read_undo_mode) || die 2 "$(msg "Ungültige Undo-Einstellung. Bitte --set-undo-mode verwenden." "Invalid undo setting. Use --set-undo-mode.")"
   fi
   if [ "$UNDO_MODE" = safe ]; then
     UNDO_TOKEN=$(clip_prepare_replace) || exit $?
@@ -564,7 +642,7 @@ if [ "$REPLACE" -eq 1 ]; then
     esac
   fi
   case "$UNDO_TOKEN" in
-    ""|*[!A-Za-z0-9-]*) die 3 "Undo-Helfer lieferte keine gültige Sicherung." ;;
+    ""|*[!A-Za-z0-9-]*) die 3 "$(msg "Undo-Helfer lieferte keine gültige Sicherung." "The undo helper did not return a valid backup.")" ;;
   esac
 fi
 
@@ -593,23 +671,23 @@ if [ "$FROM" = auto ]; then
   ORDER=(html rtf plain)
   if [ -s "$WORK_DIR/html" ] && is_mso_html "$WORK_DIR/html"; then
     ORDER=(rtf html plain)
-    vlog "Microsoft Word: Reihenfolge RTF → HTML → Klartext"
+    vlog "$(msg "Microsoft Word: Reihenfolge RTF → HTML → Klartext" "Microsoft Word: trying RTF → HTML → plain text")"
   fi
 else
-  read_source "$FROM" "$WORK_DIR/$FROM" || die 1 "Quelle $FROM konnte nicht gelesen werden."
+  read_source "$FROM" "$WORK_DIR/$FROM" || die 1 "$(msg "Quelle $FROM konnte nicht gelesen werden." "Could not read the $FROM source.")"
 fi
 
 convert_source() {
   local kind="$1"
   if ! : > "$MD_CLIP_RESULT_FILE"; then
-    err "Konvertierungsbericht konnte nicht angelegt werden."
+    err "$(msg "Konvertierungsbericht konnte nicht angelegt werden." "Could not create the conversion report.")"
     REPORT_FAILED=1
     return 3
   fi
   read_conversion_report || { REPORT_FAILED=1; return 3; }
   if [ "$kind" = plain ]; then
     run_io_command cat "$WORK_DIR/plain" > "$OUTPUT_FILE" || return 3
-    RESULT="Klartext übernommen"
+    RESULT="$(msg "Klartext übernommen" "Plain text preserved")"
     return 0
   fi
   check_dependencies "$kind" || return 2
@@ -625,9 +703,9 @@ convert_source() {
   fi
   read_conversion_report || { REPORT_FAILED=1; return 3; }
   CONVERTED=1
-  RESULT="Markdown erzeugt"
+  RESULT="$(msg "Markdown erzeugt" "Markdown generated")"
   if has_simplification; then
-    RESULT="Struktur vereinfacht; Markdown erzeugt"
+    RESULT="$(msg "Struktur vereinfacht; Markdown erzeugt" "Structure simplified, Markdown generated")"
   fi
 }
 
@@ -637,41 +715,41 @@ REPORT_FAILED=0
 for source_kind in "${ORDER[@]}"; do
   if [ ! -s "$WORK_DIR/$source_kind" ]; then
     [ "$FROM" = auto ] && continue
-    die 1 "Quelle $source_kind ist leer."
+    die 1 "$(msg "Quelle $source_kind ist leer." "The $source_kind source is empty.")"
   fi
   HAD_SOURCE=1
   if [ "$source_kind" = plain ] && [ "$STRICT" -eq 1 ] && [ "$FAILED_RICH" -eq 1 ]; then
-    die 3 "Strenger Modus: Rich Text konnte nicht übernommen werden; Rückfall auf Klartext abgelehnt."
+    die 3 "$(msg "Strenger Modus: Rich Text konnte nicht übernommen werden; Rückfall auf Klartext abgelehnt." "Strict mode: could not convert rich text. Falling back to plain text is disabled.")"
   fi
   if convert_source "$source_kind" 2> "$WORK_DIR/diagnostic"; then
     if [ "$VERBOSE" -eq 1 ] && [ "$QUIET" -eq 0 ]; then cat "$WORK_DIR/diagnostic" >&2; fi
-    vlog "Quelle: $source_kind"
-    if [ "$FAILED_RICH" -eq 1 ]; then conversion_note "md-clip: Rückfall: $(source_label "$source_kind") verwendet."; fi
+    vlog "$(msg "Quelle: $source_kind" "Source: $source_kind")"
+    if [ "$FAILED_RICH" -eq 1 ]; then conversion_note "$(msgf "md-clip: Rückfall: %s verwendet." "md-clip: Fell back to %s." "$(source_label "$source_kind")")"; fi
     report_simplifications
     break
   else
     status=$?
     if [ "$REPORT_FAILED" -eq 1 ] ||
-        grep -Eq '(^|[.]lua:[0-9]+: )Konvertierungsbericht konnte nicht geschrieben werden[.]$' "$WORK_DIR/diagnostic"; then
+        grep -Eq '(^|[.]lua:[0-9]+: )(Konvertierungsbericht konnte nicht geschrieben werden|Could not write the conversion report)[.]$' "$WORK_DIR/diagnostic"; then
       cat "$WORK_DIR/diagnostic" >&2
       exit 3
     fi
     if [ "$FROM" != auto ]; then
       if [ -n "$SOURCE_REASON" ] || has_simplification; then
         if [ "$VERBOSE" -eq 1 ] && [ "$QUIET" -eq 0 ]; then cat "$WORK_DIR/diagnostic" >&2; fi
-        die "$status" "Konvertierung von $(source_label "$source_kind") abgelehnt: $(source_failure_reason "$status")."
+        die "$status" "$(msgf "Konvertierung von %s abgelehnt: %s." "Conversion from %s rejected: %s." "$(source_label "$source_kind")" "$(source_failure_reason "$status")")"
       fi
       cat "$WORK_DIR/diagnostic" >&2
-      die "$status" "Konvertierung von $source_kind fehlgeschlagen."
+      die "$status" "$(msg "Konvertierung von $source_kind fehlgeschlagen." "Conversion from $source_kind failed.")"
     fi
     FAILED_RICH=1
-    conversion_note "md-clip: $(source_label "$source_kind") übersprungen: $(source_failure_reason "$status")."
-    vlog "Quelle $source_kind nicht konvertierbar (Exit $status); nächste Quelle"
+    conversion_note "$(msgf "md-clip: %s übersprungen: %s." "md-clip: Skipped %s: %s." "$(source_label "$source_kind")" "$(source_failure_reason "$status")")"
+    vlog "$(msg "Quelle $source_kind nicht konvertierbar (Exit $status); nächste Quelle" "Could not convert $source_kind (exit $status). Trying the next source.")"
     if [ "$VERBOSE" -eq 1 ] && [ "$QUIET" -eq 0 ]; then cat "$WORK_DIR/diagnostic" >&2; fi
   fi
 done
-[ "$HAD_SOURCE" -eq 1 ] || die 1 "Keine Quelle liefert Inhalt; Clipboard bleibt unverändert."
-[ -n "$RESULT" ] || die 3 "Keine Quelle liefert Inhalt; Clipboard bleibt unverändert."
+[ "$HAD_SOURCE" -eq 1 ] || die 1 "$(msg "Keine Quelle liefert Inhalt; Clipboard bleibt unverändert." "No source provided content. The clipboard is unchanged.")"
+[ -n "$RESULT" ] || die 3 "$(msg "Keine Quelle liefert Inhalt; Clipboard bleibt unverändert." "No source provided content. The clipboard is unchanged.")"
 
 # Output ausliefern: entweder Clipboard ersetzen oder stdout.
 if [ "$REPLACE" -eq 1 ]; then
@@ -685,31 +763,31 @@ if [ "$REPLACE" -eq 1 ]; then
   # Konverter lehnen leere Ausgabe bereits ab; dieser Check verhindert auch
   # bei künftigen Pfaden ein erfolgreich gemeldetes 0-Byte-Clipboard.
   if [ ! -s "$OUTPUT_FILE" ]; then
-    die 1 "Ergebnis ist leer; Clipboard bleibt unverändert."
+    die 1 "$(msg "Ergebnis ist leer; Clipboard bleibt unverändert." "The result is empty. The clipboard is unchanged.")"
   fi
 
   # Vorschau und Konvertierung ändern die gesicherte Clipboard-Generation nicht.
   # Ein neuer Kopiervorgang währenddessen verhindert später das Ersetzen.
-  undo_warning="Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Rücknahme nicht möglich."
+  undo_warning="$(msg "Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen. Rücknahme nicht möglich." "You may lose the current clipboard contents. Undo is unavailable.")"
   if [ "$UNSECURED" -eq 1 ] && [ "$PREVIEW" -eq 0 ]; then
     conversion_note "$undo_warning"
   fi
   if [ "$PREVIEW" -eq 1 ]; then
     # Eingabe bleibt auf stdin nutzbar; die Entscheidung kommt separat vom TTY.
-    [ -t 2 ] && ( : < /dev/tty ) 2>/dev/null || die 2 "Vorschau benötigt ein interaktives Terminal."
-    printf '%s\n' '--- Vorschau ---' >&2
+    [ -t 2 ] && ( : < /dev/tty ) 2>/dev/null || die 2 "$(msg "Vorschau benötigt ein interaktives Terminal." "Preview requires an interactive terminal.")"
+    msgf '--- Vorschau ---\n' '--- Preview ---\n' >&2
     cat "$OUTPUT_FILE" >&2
     if [ "$UNSECURED" -eq 1 ]; then printf '\n%s' "$undo_warning" >&2; fi
-    printf '\nClipboard ersetzen? [ja/Nein] ' >&2
+    msgf '\nClipboard ersetzen? [ja/Nein] ' '\nReplace clipboard contents? [yes/No] ' >&2
     answer=""
     IFS= read -r answer < /dev/tty || exit 4
-    [ "$answer" = ja ] || exit 4
+    [ "$answer" = "$(msg ja yes)" ] || exit 4
   fi
   if [ "$NATIVE_PREVIEW" -eq 1 ]; then
     summary="$WORK_DIR/preview-summary"
     preview_target="$TO"
-    if [ "$CONVERTED" -eq 0 ]; then preview_target="Klartext (unverändert)"; fi
-    printf 'Quelle: %s\nZielformat: %s\n\n' "$(source_label "$source_kind")" "$preview_target" > "$summary"
+    if [ "$CONVERTED" -eq 0 ]; then preview_target="$(msg "Klartext (unverändert)" "Plain text (unchanged)")"; fi
+    msgf 'Quelle: %s\nZielformat: %s\n\n' 'Source: %s\nTarget format: %s\n\n' "$(source_label "$source_kind")" "$preview_target" > "$summary"
     cat "$PREVIEW_NOTES_FILE" >> "$summary"
     PREVIEW_NOTES_FILE="$summary"
     if show_native_preview; then preview_status=0; else preview_status=$?; fi
@@ -720,10 +798,10 @@ if [ "$REPLACE" -eq 1 ]; then
         clip_cancel_replace "$UNDO_TOKEN" >/dev/null 2>&1 || true
         UNDO_TOKEN=""
         clip_restore || exit $?
-        log "md-clip: Ursprüngliche Clipboard-Formate wiederhergestellt."
-        notify "Ursprüngliche Clipboard-Formate wiederhergestellt."
+        log "$(msg "md-clip: Ursprüngliche Clipboard-Formate wiederhergestellt." "md-clip: Original clipboard formats restored.")"
+        notify "$(msg "Ursprüngliche Clipboard-Formate wiederhergestellt." "Original clipboard formats restored.")"
         exit 0 ;;
-      *) die 3 "Native Vorschau konnte nicht abgeschlossen werden; Clipboard bleibt unverändert." ;;
+      *) die 3 "$(msg "Native Vorschau konnte nicht abgeschlossen werden; Clipboard bleibt unverändert." "Could not complete the native preview. The clipboard is unchanged.")" ;;
     esac
   fi
   if [ "$UNSECURED" -eq 1 ] && [ "$UNDO_MODE" = ask ]; then
@@ -733,16 +811,16 @@ if [ "$REPLACE" -eq 1 ]; then
   UNDO_TOKEN=""
   OUTPUT_CHARS=$(wc -m < "$OUTPUT_FILE" | tr -d '[:space:]')
   if [ "$UNSECURED" -eq 1 ]; then
-    log "md-clip: $RESULT; Clipboard ersetzt (${OUTPUT_CHARS} Zeichen). Rücknahme nicht möglich."
-    notify "$RESULT; Rücknahme nicht möglich."
+    log "$(msg "md-clip: $RESULT; Clipboard ersetzt (${OUTPUT_CHARS} Zeichen). Rücknahme nicht möglich." "md-clip: $RESULT. Clipboard contents replaced ($OUTPUT_CHARS characters). Undo unavailable.")"
+    notify "$(msg "$RESULT; Rücknahme nicht möglich." "$RESULT. Undo unavailable.")"
   else
-    log "md-clip: $RESULT; Clipboard ersetzt (${OUTPUT_CHARS} Zeichen). Undo: md-clip --undo (zehn Minuten)."
-    notify "$RESULT; im Clipboard."
+    log "$(msg "md-clip: $RESULT; Clipboard ersetzt (${OUTPUT_CHARS} Zeichen). Undo: md-clip --undo (zehn Minuten)." "md-clip: $RESULT. Clipboard contents replaced ($OUTPUT_CHARS characters). Undo: md-clip --undo (within ten minutes).")"
+    notify "$(msg "$RESULT; im Clipboard." "$RESULT and copied to the clipboard.")"
   fi
 else
-  run_io_command cat "$OUTPUT_FILE" || die 3 "stdout konnte nicht geschrieben werden."
+  run_io_command cat "$OUTPUT_FILE" || die 3 "$(msg "stdout konnte nicht geschrieben werden." "Could not write to stdout.")"
   log "md-clip: $RESULT."
-  notify "$RESULT; auf stdout."
+  notify "$(msg "$RESULT; auf stdout." "$RESULT and written to stdout.")"
 fi
 
 exit 0

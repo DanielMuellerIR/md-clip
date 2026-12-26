@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+os.environ["MD_CLIP_LANGUAGE"] = "de"
 with tempfile.TemporaryDirectory(prefix="md-clip-report-") as tmp:
     result_file = Path(tmp) / "result"
     source_file = Path(tmp) / 'RTF source with space'

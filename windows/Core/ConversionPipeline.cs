@@ -21,14 +21,14 @@ internal static class ConversionPipeline
         string tables, bool strict)
     {
         if (!File.Exists(Pandoc))
-            return Unavailable("Fehlende Dependency: pandoc.");
+            return Unavailable(UiText.Pick("Fehlende Dependency: pandoc.", "Missing dependency: pandoc."));
         if (!File.Exists(Perl))
-            return Unavailable("Fehlende Dependency: Perl.");
+            return Unavailable(UiText.Pick("Fehlende Dependency: Perl.", "Missing dependency: Perl."));
         string library = Path.Combine(AppContext.BaseDirectory, "lib");
         foreach (string script in Scripts)
         {
             if (!File.Exists(Path.Combine(library, script)))
-                return Unavailable($"Pipeline-Ressource fehlt: {script}.");
+                return Unavailable((UiText.German ? $"Pipeline-Ressource fehlt: {script}." : $"Missing pipeline resource: {script}."));
         }
 
         DirectoryInfo? workspace = null;
@@ -44,7 +44,7 @@ internal static class ConversionPipeline
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            throw new ClipException(3, "Temporäre Konvertierungsdateien konnten nicht verarbeitet werden.");
+            throw new ClipException(3, UiText.Pick("Temporäre Konvertierungsdateien konnten nicht verarbeitet werden.", "Could not process temporary conversion files."));
         }
         finally
         {
@@ -69,12 +69,13 @@ internal static class ConversionPipeline
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            throw new ClipException(3, "Konvertierungsbericht konnte nicht angelegt werden.");
+            throw new ClipException(3, UiText.Pick("Konvertierungsbericht konnte nicht angelegt werden.", "Could not create the conversion report."));
         }
         string path = Path.Combine(Tools, "perl", "bin");
         var env = new Dictionary<string, string>
         {
             ["MD_CLIP_RESULT_FILE"] = resultFile,
+            ["MD_CLIP_LANGUAGE"] = UiText.German ? "de" : "en",
             ["MD_CLIP_STRICT"] = strict ? "1" : "0",
             ["MD_CLIP_IMAGES"] = images,
             ["MD_CLIP_TABLES"] = tables,
@@ -86,7 +87,7 @@ internal static class ConversionPipeline
         {
             if (!Stage(Pandoc, [], ["--sandbox", "-f", "html", "-t", "plain"]).Success)
             {
-                diagnostic.AppendLine("Das installierte pandoc unterstützt die erforderliche Sandbox nicht.");
+                diagnostic.AppendLine(UiText.Pick("Das installierte pandoc unterstützt die erforderliche Sandbox nicht.", "The installed version of pandoc does not support the required sandbox."));
                 return Finish(2, null);
             }
 
@@ -96,7 +97,7 @@ internal static class ConversionPipeline
                 if (!formats.Success || !Encoding.ASCII.GetString(formats.Bytes).Split('\n')
                         .Any(format => format.TrimEnd('\r') == "rtf"))
                 {
-                    diagnostic.AppendLine("Pandoc unterstützt das Eingabeformat RTF nicht.");
+                    diagnostic.AppendLine(UiText.Pick("Pandoc unterstützt das Eingabeformat RTF nicht.", "Pandoc does not support RTF input."));
                     return Finish(2, null);
                 }
                 if (!Stage(Perl, input, ["conversion-support.pl", "rtf-header"], allowEarlyClose: true).Success)
@@ -134,12 +135,12 @@ internal static class ConversionPipeline
         }
         catch (DecoderFallbackException)
         {
-            diagnostic.AppendLine("HTML konnte nicht als Unicode gelesen werden.");
+            diagnostic.AppendLine(UiText.Pick("HTML konnte nicht als Unicode gelesen werden.", "Could not read HTML as Unicode."));
             return Finish(3, null);
         }
         catch (Win32Exception error)
         {
-            diagnostic.AppendLine($"Konvertierungswerkzeug konnte nicht gestartet werden. {error.Message}");
+            diagnostic.AppendLine((UiText.German ? $"Konvertierungswerkzeug konnte nicht gestartet werden. {error.Message}" : $"Could not start the conversion tool. {error.Message}"));
             return Finish(2, null);
         }
 
@@ -198,7 +199,7 @@ internal static class ConversionPipeline
         foreach (var (name, value) in env)
             startInfo.Environment[name] = value;
 
-        using var process = Process.Start(startInfo) ?? throw new Win32Exception("Kein Kindprozess gestartet.");
+        using var process = Process.Start(startInfo) ?? throw new Win32Exception(UiText.Pick("Kein Kindprozess gestartet.", "No child process started."));
         // Ein Nachkomme kann die Ausgabepipe auch nach Ende des direkten
         // Kindes offen halten. Das Job-Handle erreicht ihn in diesem Fall noch.
         using var job = CreateJobObjectW(0, null);
@@ -231,7 +232,7 @@ internal static class ConversionPipeline
             try { await completed.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false); }
             catch (Exception error) when (error is IOException or ObjectDisposedException or TimeoutException
                 or OperationCanceledException) { }
-            throw new ClipException(3, "Zeitlimit für das Konvertierungswerkzeug überschritten.");
+            throw new ClipException(3, UiText.Pick("Zeitlimit für das Konvertierungswerkzeug überschritten.", "The conversion tool timed out."));
         }
         bool succeeded = process.ExitCode == 0 && (allowEarlyClose || await sent.ConfigureAwait(false));
         return new StageResult(succeeded, output.ToArray(), (await stderr.ConfigureAwait(false)).TrimEnd());
