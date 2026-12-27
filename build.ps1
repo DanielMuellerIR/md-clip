@@ -60,7 +60,8 @@ try {
     $dependencies = Get-Content -Raw -LiteralPath "$packaging\dependencies.json" | ConvertFrom-Json
     $tools = Join-Path $stage 'tools'
     $licenses = Join-Path $stage 'Licenses'
-    Install-BuildDependencies -Dependencies $dependencies -Cache $cache -Tools $tools -Licenses $licenses
+    $retiredPerlDocs = Join-Path $stage 'RetiredPerlDocs.txt'
+    Install-BuildDependencies -Dependencies $dependencies -Cache $cache -Tools $tools -Licenses $licenses -RetiredPerlDocs $retiredPerlDocs
     Copy-Item -LiteralPath "$PSScriptRoot\LICENSE" -Destination "$licenses\md-clip-LICENSE.txt"
     Copy-Item -LiteralPath "$PSScriptRoot\windows\App\Fonts\OFL.txt" -Destination "$licenses\Geist-OFL.txt"
     Copy-Item -LiteralPath "$PSScriptRoot\windows\App\Fonts\SOURCE.json" -Destination "$licenses\Geist-SOURCE.json"
@@ -97,7 +98,7 @@ try {
         if (-not $SkipInstaller) {
             $installerName = "md-clip-$Version-windows-$arch-setup"
             Invoke-BuildTool $iscc @("/DPublishDir=$publish", "/DProductVersion=$Version",
-                "/DTargetArchitecture=$arch", "/DInstallerName=$installerName",
+                "/DTargetArchitecture=$arch", "/DInstallerName=$installerName", "/DRetiredPerlDocs=$retiredPerlDocs",
                 "/O$stage", "$packaging\md-clip.iss")
         }
 

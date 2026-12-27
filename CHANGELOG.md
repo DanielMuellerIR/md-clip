@@ -5,6 +5,7 @@
 - Unter Windows verwendet die Oberfläche Geist, der Markdown-Quelltext
   in der Vorschau Geist Mono. Das Paket enthält keine PDB-Dateien der
   App, CLI und Bibliothek sowie keine separaten Perl-Handbuchseiten mehr.
+  Ein Upgrade entfernt auch unveränderte Handbuchseiten früherer Pakete.
 
 ## 1.12.0 — 2026-12-26
 

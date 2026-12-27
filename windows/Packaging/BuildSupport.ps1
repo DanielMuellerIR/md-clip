@@ -59,7 +59,7 @@ function Expand-SelectedZipEntries {
             if (-not $entry.Name) { continue }
             $path = $entry.FullName.Replace('\', '/')
             if ($path -match '(^|/)\.\.?(/|$)|:|^/') { throw "Unerwarteter Archivpfad: $path" }
-            $destination = & $SelectDestination $path
+            $destination = & $SelectDestination $path $entry
             if ($destination) {
                 [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination)) | Out-Null
                 [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destination)
@@ -72,7 +72,7 @@ function Expand-SelectedZipEntries {
 }
 
 function Install-BuildDependencies {
-    param($Dependencies, [string] $Cache, [string] $Tools, [string] $Licenses)
+    param($Dependencies, [string] $Cache, [string] $Tools, [string] $Licenses, [string] $RetiredPerlDocs)
 
     $pandocArchive = Get-VerifiedArchive $Dependencies.pandoc $Cache
     $perlArchive = Get-VerifiedArchive $Dependencies.perl $Cache
@@ -84,13 +84,22 @@ function Install-BuildDependencies {
             return (Join-Path "$Licenses\pandoc" $Matches[1])
         }
     }
+    $retired = [Collections.Generic.List[string]]::new()
     Expand-SelectedZipEntries $perlArchive {
-        param($Path)
+        param($Path, $Entry)
         # Perl sucht seine Kernmodule relativ zu perl.exe. Den Compiler,
         # CPAN-Pakete und Entwicklungsdateien braucht die Pipeline nicht.
         # Separate POD-Dateien sind Handbuchseiten. Die Module und ihre
         # Unicode-Daten bleiben vollständig, ebenso das Lizenzverzeichnis.
-        if ($Path -match '^perl/lib/.+\.pod$') { return }
+        if ($Path -match '^perl/(lib/(?!CORE/|auto/).+\.pod)$') {
+            # Beim Upgrade darf Setup nur bytegleiche Dateien älterer Pakete entfernen.
+            $relative = $Matches[1].Replace('/', '\')
+            $stream = $Entry.Open()
+            try { $digest = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+            finally { $stream.Dispose() }
+            $retired.Add("$digest $relative")
+            return
+        }
         if ($Path -match '^perl/(bin/(?:perl\.exe|perl542\.dll)|lib/(?!CORE/|auto/).+)$') {
             return (Join-Path "$Tools\perl" $Matches[1])
         }
@@ -103,6 +112,7 @@ function Install-BuildDependencies {
             return (Join-Path "$Licenses\strawberry-perl" $Matches[1])
         }
     }
+    [IO.File]::WriteAllLines($RetiredPerlDocs, $retired)
     foreach ($file in "$Tools\pandoc\pandoc.exe", "$Licenses\pandoc\COPYING.rtf",
         "$Licenses\pandoc\COPYRIGHT.txt", "$Tools\perl\bin\perl.exe", "$Tools\perl\bin\perl542.dll",
         "$Tools\perl\lib\strict.pm", "$Tools\perl\lib\warnings.pm", "$Licenses\strawberry-perl\License.rtf",

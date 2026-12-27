@@ -10,6 +10,9 @@
 #ifndef InstallerName
   #error InstallerName fehlt. Bitte build.ps1 aufrufen.
 #endif
+#ifndef RetiredPerlDocs
+  #error RetiredPerlDocs fehlt. Bitte build.ps1 aufrufen.
+#endif
 
 [Setup]
 AppId={{61A4C02F-0949-4BAD-98D1-1D1100C77963}
@@ -87,6 +90,7 @@ Type: files; Name: "{app}\update-public.pem"
 Type: files; Name: "{app}\update-url.txt"
 
 [Files]
+Source: "{#RetiredPerlDocs}"; Flags: dontcopy
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
@@ -284,9 +288,61 @@ begin
   Result := ClipboardHelperInactive;
 end;
 
+var
+  HasPriorInstallation: Boolean;
+
+function FileAttributes(FileName: string): Cardinal;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function OwnedPerlDoc(RelativePath: string): string;
+var
+  AppDir, Candidate, Probe: string;
+  Attributes: Cardinal;
+begin
+  Result := '';
+  AppDir := ExpandConstant('{app}');
+  Candidate := AppDir + '\tools\perl\' + RelativePath;
+  Probe := Candidate;
+  while Length(Probe) >= Length(AppDir) do begin
+    Attributes := FileAttributes(Probe);
+    { Junctions und Symlinks können aus der Installation hinausführen. }
+    if (Attributes = $FFFFFFFF) or ((Attributes and $400) <> 0) then Exit;
+    Probe := ExtractFileDir(Probe);
+    if Probe = AppDir then begin
+      if (FileAttributes(AppDir) and $400) <> 0 then Exit;
+      Break;
+    end;
+  end;
+  Result := Candidate;
+end;
+
+procedure RemoveRetiredPerlDocs;
+var
+  Lines: TArrayOfString;
+  Line, Path: string;
+  Index: Integer;
+begin
+  try
+    ExtractTemporaryFile('RetiredPerlDocs.txt');
+    if not LoadStringsFromFile(ExpandConstant('{tmp}\RetiredPerlDocs.txt'), Lines) then Exit;
+    for Index := 0 to GetArrayLength(Lines) - 1 do begin
+      Line := Lines[Index];
+      Path := OwnedPerlDoc(Copy(Line, 66, Length(Line)));
+      if (Path <> '') and FileExists(Path) then begin
+        if CompareText(GetSHA256OfFile(Path), Copy(Line, 1, 64)) = 0 then begin
+          if not DeleteFile(Path) then Log('Alte Perl-Handbuchseite blieb erhalten: ' + Path);
+        end;
+      end;
+    end;
+  except
+    Log('Alte Perl-Handbuchseiten konnten nicht vollständig bereinigt werden: ' + GetExceptionMessage);
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): string;
 begin
   Result := '';
+  HasPriorInstallation := FileExists(ExpandConstant('{app}\md-clip.exe'));
   if not StopClipboardHelper then
     Result := CustomMessage('ClosePreviews');
 end;
@@ -301,6 +357,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep <> ssPostInstall then Exit;
+  if HasPriorInstallation then RemoveRetiredPerlDocs;
   if WizardIsTaskSelected('addtopath') then begin
     if not AddPathEntry(ExpandConstant('{app}')) then ReportPathError;
   end else if not RemoveOwnedPathEntry then ReportPathError;
