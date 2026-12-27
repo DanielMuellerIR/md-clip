@@ -96,6 +96,13 @@ for license in pandoc-COPYRIGHT.txt pandoc-COPYING.md Sparkle-LICENSE.txt README
   }
 done
 
+PROJECT_LICENSE="$APP/Contents/Resources/Licenses/md-clip-LICENSE.txt"
+if [ -L "$PROJECT_LICENSE" ] || [ ! -s "$PROJECT_LICENSE" ] \
+  || ! cmp -s "$SCRIPT_DIR/../LICENSE" "$PROJECT_LICENSE"; then
+  echo "Projektlizenz fehlt oder weicht ab: md-clip-LICENSE.txt" >&2
+  exit 66
+fi
+
 # Ohne das Framework startet der Updater nicht, und ohne Sparkles
 # Updater-Programme bliebe eine Aktualisierung beim Austausch der App stehen.
 [ -d "$SPARKLE_FRAMEWORK" ] || { echo "Sparkle.framework fehlt im Bundle." >&2; exit 66; }

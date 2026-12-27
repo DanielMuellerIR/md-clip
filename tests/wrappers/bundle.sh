@@ -160,6 +160,18 @@ done
 for license in pandoc-COPYRIGHT.txt pandoc-COPYING.md Sparkle-LICENSE.txt README.txt; do
   printf 'Lizenz\n' > "$XPC_TEST_APP/Contents/Resources/Licenses/$license"
 done
+project_license="$XPC_TEST_APP/Contents/Resources/Licenses/md-clip-LICENSE.txt"
+for case_name in fehlend abweichend; do
+  if [ "$case_name" = abweichend ]; then
+    printf 'Anderer Text\n' > "$project_license"
+  fi
+  if bash "$VERIFY_BUNDLE" "$XPC_TEST_APP" > "$TEST_ROOT/license.out" 2> "$TEST_ROOT/license.err"; then
+    echo "Ungültige Projektlizenz akzeptiert: $case_name" >&2
+    exit 1
+  fi
+  grep -Fq 'Projektlizenz fehlt oder weicht ab: md-clip-LICENSE.txt' "$TEST_ROOT/license.err"
+done
+cp "$PROJECT_ROOT/LICENSE" "$project_license"
 for resource in "${MD_CLIP_RUNTIME_RESOURCES[@]}"; do
   : > "$XPC_TEST_APP/Contents/Resources/bin/$resource"
   if bash "$VERIFY_BUNDLE" "$XPC_TEST_APP" > "$TEST_ROOT/resource.out" 2> "$TEST_ROOT/resource.err"; then

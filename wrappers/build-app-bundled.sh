@@ -308,6 +308,7 @@ PLIST
 
 echo "==> Lade pandoc-Lizenz und COPYRIGHT-Hinweis"
 LIC_DIR="$APP_BUNDLE/Contents/Resources/Licenses"
+cp "$PROJECT_ROOT/LICENSE" "$LIC_DIR/md-clip-LICENSE.txt"
 
 # COPYRIGHT wird wie das Binary gepinnt und im Cache verifiziert. Ein
 # Offline-Build darf niemals still ein leeres Lizenzdokument ausliefern.
