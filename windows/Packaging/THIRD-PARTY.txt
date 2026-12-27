@@ -13,6 +13,10 @@ any required GCC runtime libraries. These components are unmodified.
 See strawberry-perl/ for licenses and notices. The German section below
 links to the build recipe, patches, Perl source and external libraries.
 
+Geist and Geist Mono 1.10.0
+The embedded fonts are unmodified and distributed under the SIL Open Font
+License 1.1. See Geist-OFL.txt and Geist-SOURCE.json.
+
 .NET Desktop Runtime and .NET Runtime
 See LICENSE.txt and THIRD-PARTY-NOTICES.txt next to the md-clip executables
 for licenses and notices covering the bundled .NET redistributables.
@@ -36,6 +40,10 @@ Build-Rezept und Patches:
 https://github.com/StrawberryPerl/Perl-Dist-Strawberry/tree/SP_54221_64bit
 Perl 5.42.2: https://www.cpan.org/src/5.0/perl-5.42.2.tar.gz
 Externe Bibliotheken: https://github.com/StrawberryPerl/build-extlibs/releases/tag/gcc13.2_ucrt_posix
+
+Geist und Geist Mono 1.10.0
+Die eingebetteten Schriften sind unverändert und stehen unter der SIL Open
+Font License 1.1. Siehe Geist-OFL.txt und Geist-SOURCE.json.
 
 .NET Desktop Runtime und .NET Runtime
 Die Hinweise und Lizenzen der eingebetteten .NET-Redistributables stehen

@@ -74,6 +74,12 @@ Verzeichnisse `build/windows/win-x64` und `build/windows/win-arm64` enthalten
 die direkt ausführbaren Ausgaben. Für eine Prüfung ohne Setup-Compiler
 `-SkipInstaller` angeben. Auf ARM64 sind die .NET-Programme nativ. Pandoc
 und Strawberry Perl verwenden die x64-Emulation von Windows 11.
+Die WPF-Oberfläche verwendet Geist. Der Markdown-Quelltext in der Vorschau
+verwendet Geist Mono. Die Schriften werden in die App eingebettet und unter
+`Licenses/Geist-OFL.txt` und `Licenses/Geist-SOURCE.json` dokumentiert.
+Der Build liefert keine PDB-Dateien der App, CLI und Bibliothek aus. Die
+private Perl-Laufzeit enthält die Module und Unicode-Daten ohne die separaten
+POD-Handbuchseiten.
 Die Lizenztexte und Quellverweise liegen im jeweiligen Paket.
 Bei einem kombinierten Build auf x64 prüft das Skript für ARM64 den
 Paketinhalt und die mitgelieferten x64-Werkzeuge. Vor der Auslieferung

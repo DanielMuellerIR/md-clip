@@ -14,13 +14,13 @@ internal enum ViewColor
 
 internal sealed class ViewTheme
 {
-    private static readonly FontFamily SystemFont = new("Segoe UI");
-    internal static readonly FontFamily MonoFont = new("Cascadia Mono, Consolas");
+    private static readonly FontFamily InterfaceFont = new(new Uri("pack://application:,,,/"), "./Fonts/#Geist, Segoe UI");
+    internal static readonly FontFamily MonoFont = new(new Uri("pack://application:,,,/"), "./Fonts/#Geist Mono, Cascadia Mono, Consolas");
 
     internal static void Apply(Window window, string automationId, bool? darkOverride = null)
     {
         var theme = new ViewTheme(window, darkOverride);
-        window.FontFamily = SystemFont;
+        window.FontFamily = InterfaceFont;
         window.FontSize = 13;
         window.UseLayoutRounding = true;
         window.SnapsToDevicePixels = true;

@@ -109,6 +109,9 @@ internal static class Program
             var status = Find<TextBlock>(preview, "md-clip-preview-status");
             await Until(() => accept.IsEnabled && undo.IsEnabled, "Verfügbare Aktionen wurden nicht freigegeben.");
             Check(status.Text == (UiText.German ? "Bereit zum Übernehmen." : "Ready to apply."), "Statusmeldung der gültigen Vorschau fehlt.");
+            AssertFont(accept, "Geist");
+            AssertFont(notes, "Geist");
+            AssertFont(markdown, "Geist Mono");
             AssertDocument(markdown, Markdown, (UiText.German ? "Markdown-Ergebnis" : "Markdown output"));
             AssertDocument(notes, Notes, (UiText.German ? "Quelle und Konvertierungshinweise" : "Source and conversion notes"));
             markdown.Select(2, 8);
@@ -355,6 +358,13 @@ internal static class Program
             Check(elapsed.Elapsed < TimeSpan.FromSeconds(6), message);
             await Task.Delay(20);
         }
+    }
+
+    private static void AssertFont(Control control, string family)
+    {
+        var face = new Typeface(control.FontFamily, control.FontStyle, control.FontWeight, control.FontStretch);
+        Check(face.TryGetGlyphTypeface(out var font) && font.FamilyNames.Values.Contains(family),
+            $"Private Schrift {family} fehlt für {AutomationProperties.GetAutomationId(control)}.");
     }
 
     private static void Check(bool success, string message)

@@ -4,3 +4,6 @@ lib/*.pl text eol=lf
 lib/*.lua text eol=lf
 tests/fixtures/* -text
 *.ico binary
+# Die mitgelieferte OFL samt originalem Leerzeichen am Zeilenende bytegenau erhalten.
+windows/App/Fonts/OFL.txt -text whitespace=-blank-at-eol
+windows/App/Fonts/*.otf binary

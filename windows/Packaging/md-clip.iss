@@ -79,6 +79,10 @@ Type: files; Name: "{group}\md-clip – Convert.lnk"; Languages: german
 Type: files; Name: "{group}\md-clip – Preview.lnk"; Languages: german
 Type: files; Name: "{group}\md-clip – Undo.lnk"; Languages: german
 Type: files; Name: "{group}\md-clip – Settings.lnk"; Languages: german
+; Symboldateien aus älteren Paketen beim Update entfernen.
+Type: files; Name: "{app}\md-clip-app.pdb"
+Type: files; Name: "{app}\md-clip.pdb"
+Type: files; Name: "{app}\MdClip.Core.pdb"
 Type: files; Name: "{app}\update-public.pem"
 Type: files; Name: "{app}\update-url.txt"
 

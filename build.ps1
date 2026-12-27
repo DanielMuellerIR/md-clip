@@ -62,6 +62,8 @@ try {
     $licenses = Join-Path $stage 'Licenses'
     Install-BuildDependencies -Dependencies $dependencies -Cache $cache -Tools $tools -Licenses $licenses
     Copy-Item -LiteralPath "$PSScriptRoot\LICENSE" -Destination "$licenses\md-clip-LICENSE.txt"
+    Copy-Item -LiteralPath "$PSScriptRoot\windows\App\Fonts\OFL.txt" -Destination "$licenses\Geist-OFL.txt"
+    Copy-Item -LiteralPath "$PSScriptRoot\windows\App\Fonts\SOURCE.json" -Destination "$licenses\Geist-SOURCE.json"
     Copy-Item -LiteralPath "$packaging\THIRD-PARTY.txt" -Destination "$licenses\README.txt"
 
     foreach ($arch in $architectures) {
@@ -71,10 +73,10 @@ try {
         $artifacts = Join-Path $stage 'dotnet'
         Invoke-BuildTool $dotnet @('publish', "$PSScriptRoot\windows\App\App.csproj", '-c', 'Release',
             '-r', $rid, '--self-contained', 'true', '--artifacts-path', $artifacts, '-o', $publish,
-            "-p:MdClipVersion=$Version", '-p:ContinuousIntegrationBuild=true')
+            "-p:MdClipVersion=$Version", '-p:ContinuousIntegrationBuild=true', '-p:DebugType=none')
         Invoke-BuildTool $dotnet @('publish', "$PSScriptRoot\windows\Cli\Cli.csproj", '-c', 'Release',
             '-r', $rid, '--self-contained', 'true', '--artifacts-path', $artifacts, '-o', $cliPublish,
-            "-p:MdClipVersion=$Version", '-p:ContinuousIntegrationBuild=true')
+            "-p:MdClipVersion=$Version", '-p:ContinuousIntegrationBuild=true', '-p:DebugType=none')
         Merge-PublishDirectory -Source $cliPublish -Destination $publish
         Copy-Item -LiteralPath $tools, $licenses -Destination $publish -Recurse
         New-Item -ItemType Directory -Path "$publish\lib" -Force | Out-Null

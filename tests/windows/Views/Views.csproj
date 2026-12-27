@@ -9,6 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="../../../windows/App/Fonts/*.otf" Link="Fonts/%(Filename)%(Extension)" />
     <Compile Include="../../../windows/Core/UiText.cs" Link="UiText.cs" />
     <Compile Include="../../../windows/App/Views*.cs" Link="App/%(Filename)%(Extension)" />
   </ItemGroup>

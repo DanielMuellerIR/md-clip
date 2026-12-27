@@ -88,6 +88,9 @@ function Install-BuildDependencies {
         param($Path)
         # Perl sucht seine Kernmodule relativ zu perl.exe. Den Compiler,
         # CPAN-Pakete und Entwicklungsdateien braucht die Pipeline nicht.
+        # Separate POD-Dateien sind Handbuchseiten. Die Module und ihre
+        # Unicode-Daten bleiben vollständig, ebenso das Lizenzverzeichnis.
+        if ($Path -match '^perl/lib/.+\.pod$') { return }
         if ($Path -match '^perl/(bin/(?:perl\.exe|perl542\.dll)|lib/(?!CORE/|auto/).+)$') {
             return (Join-Path "$Tools\perl" $Matches[1])
         }
