@@ -2,7 +2,8 @@
 
 **🌐 Sprache / Language:** [English](README.md) · [Deutsch](README.de.md)
 
-md-clip converts rich text from the clipboard, files or stdin to Markdown.
+md-clip converts rich text from the clipboard, files or standard input (stdin)
+to Markdown.
 
 Copy a passage from a browser or Word, run md-clip, then paste Markdown with
 headings, links and lists into your editor. The macOS and Windows 11 apps let
@@ -94,7 +95,7 @@ or `wlr-data-control`. Optional notifications use `notify-send`.
 | Fedora | `sudo dnf install pandoc perl python3 xclip wl-clipboard libX11 libXfixes` |
 | Arch | `sudo pacman -S pandoc perl python xclip wl-clipboard libx11 libxfixes` |
 
-Install only the packages for your session. Ubuntu 22.04 needs a
+For clipboard use, install the packages for your session. Ubuntu 22.04 needs a
 [newer pandoc with RTF support](https://github.com/jgm/pandoc/releases).
 Run `./install.sh`. Linux links the command into `~/.local/bin`, which must be
 on your `PATH`. Keep the clone in place while using the link.
@@ -182,7 +183,7 @@ to require a specific format. `--verbose` shows the conversion path and skipped 
 | `--strict` | Reject known simplifications and fallback to plain text after rich text conversion fails |
 | `--tables reject\|text` | Reject complex tables or render them as text with localized labels |
 | `--images keep\|alt\|omit` | Keep image references, substitute alt text or remove images |
-| `--notify`, `-n` | Show a success notification |
+| `--notify`, `-n` | Show a success notification on macOS, Linux or Windows |
 | `--help` | List options and shortcuts |
 
 Some formatting may already be lost when copying. Strict mode detects known
@@ -232,17 +233,18 @@ Run `./tests/run-all.sh` for the isolated base tests on macOS and Linux.
 [Build and release the macOS app](docs/DISTRIBUTION.md) ·
 [Sparkle updates](docs/SPARKLE-RELEASE.md) · [Changelog](CHANGELOG.md)
 
-## pandoc and licensing
+## Data handling
 
-md-clip uses the [MIT license](LICENSE). It runs John MacFarlane’s
-[pandoc](https://pandoc.org) as a separate program. The app packages include
-unmodified pandoc binaries under GPL version 2 or later. See
-`Contents/Resources/Licenses/` in the Mac app for license and source details.
-On Windows, `Licenses` also contains the Strawberry Perl licenses. The .NET
-notices are next to the executable files.
+Conversion runs locally and can create working files in the system temporary
+directory. The undo helper keeps the clipboard backup in
+memory and discards it when it expires. On macOS, Sparkle checks an update
+feed on GitHub Pages. The 1.12.0 Windows packages have no update feed.
+[Clipboard backup details](docs/CLIPBOARD-UNDO.md) ·
+[macOS update configuration](docs/SPARKLE-RELEASE.md)
 
-The complete source code for the bundled pandoc version is available on request
-for at least three years through the [GitHub project](https://github.com/DanielMuellerIR/md-clip).
-It is also available under the corresponding tag in the
-[pandoc repository](https://github.com/jgm/pandoc). Run `md-clip --version`
-to see which version is bundled.
+## License
+
+md-clip uses the [MIT license](LICENSE). The apps run pandoc as a separate
+program and include third-party software. The [third-party notices](docs/THIRD-PARTY-NOTICES.md)
+list the bundled components, license locations and where to request the
+pandoc source code.

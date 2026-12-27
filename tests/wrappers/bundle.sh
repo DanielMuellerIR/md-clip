@@ -157,7 +157,7 @@ printf 'icon\n' > "$XPC_TEST_APP/Contents/Resources/md-clip.icns"
 for resource in "${MD_CLIP_RUNTIME_RESOURCES[@]}"; do
   printf 'resource\n' > "$XPC_TEST_APP/Contents/Resources/bin/$resource"
 done
-for license in pandoc-COPYRIGHT.txt Sparkle-LICENSE.txt README.txt; do
+for license in pandoc-COPYRIGHT.txt pandoc-COPYING.md Sparkle-LICENSE.txt README.txt; do
   printf 'Lizenz\n' > "$XPC_TEST_APP/Contents/Resources/Licenses/$license"
 done
 for resource in "${MD_CLIP_RUNTIME_RESOURCES[@]}"; do
@@ -190,6 +190,19 @@ grep -Fq 'verify_distribution_signature "$APP/Contents/Resources/bin/clipboard-h
 grep -Fq 'verify_distribution_signature "$APP/Contents/Resources/bin/clipboard-rtf" "RTF-Helfer"' "$VERIFY_BUNDLE"
 grep -Fq 'verify_distribution_signature "$APP/Contents/Resources/bin/clipboard-undo" "Undo-Helfer"' "$VERIFY_BUNDLE"
 echo "✓ Bundle-Prüfer erfasst tote XPC-Symlinks und beide Clipboard-Helfer"
+
+# Jetzt muss die Strukturprüfung bis zum Lizenzinhalt kommen.
+rm "$XPC_TEST_APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices"
+if bash "$VERIFY_BUNDLE" "$XPC_TEST_APP" >"$TEST_ROOT/gpl.out" 2>"$TEST_ROOT/gpl.err"; then
+  echo "Veränderter GPL-Text akzeptiert" >&2; exit 1
+fi
+grep -Fq 'Ungültiger Lizenztext im Bundle: pandoc-COPYING.md' "$TEST_ROOT/gpl.err"
+rm "$XPC_TEST_APP/Contents/Resources/Licenses/pandoc-COPYING.md"
+if bash "$VERIFY_BUNDLE" "$XPC_TEST_APP" >"$TEST_ROOT/gpl.out" 2>"$TEST_ROOT/gpl.err"; then
+  echo "Fehlender GPL-Text akzeptiert" >&2; exit 1
+fi
+grep -Fq 'Lizenzdatei fehlt im Bundle: pandoc-COPYING.md' "$TEST_ROOT/gpl.err"
+echo "✓ Bundle-Prüfer lehnt veränderte und fehlende GPL-Texte ab"
 
 # --- Bundle: Info.plist darf keine ältere Kompatibilität versprechen als Code. ---
 # Der echte Prüfer liest sowohl LC_BUILD_VERSION/minos als auch die ältere
