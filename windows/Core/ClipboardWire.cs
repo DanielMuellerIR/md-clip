@@ -12,6 +12,7 @@ internal enum ClipboardCommand
     Status,
     StopForSetup,
     UndoPreview,
+    PreviewStatus,
 }
 
 internal sealed class ClipboardWire(Stream stream, CancellationToken cancellation = default)

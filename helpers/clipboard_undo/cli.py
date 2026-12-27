@@ -81,11 +81,15 @@ def client(entry: str, command: str, token: str = "") -> str:
         result = json.loads(response)
         # Nur die eindeutige Protokollantwort des Vorgängers erlaubt einen
         # zweiten Versuch. Der laufende Dienst behält sein bisheriges Undo.
-        if (command == "prepare-optional" and result["code"] == 2
-                and result.get("error") == "Unbekannter Clipboard-Undo-Aufruf."):
-            return client(entry, "prepare")
         if result["code"]:
-            raise UndoError(result["error"], result["code"])
+            reason = result.get("reason")
+            if reason is None and result.get("error") == "Unbekannter Clipboard-Undo-Aufruf.":
+                reason = "unknown-command"  # Vorgängerdienst ohne Kennungen
+            if reason == "unknown-command":
+                if command == "prepare-optional" and result["code"] == 2:
+                    return client(entry, "prepare")
+                raise UndoError("Unbekannter Clipboard-Undo-Aufruf.", result["code"], reason)
+            raise UndoError(result["error"], result["code"], reason or "undo-helper-failed")
         response_text: str = result["result"]
         return response_text
 

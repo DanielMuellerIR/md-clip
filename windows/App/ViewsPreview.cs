@@ -12,19 +12,19 @@ internal sealed class PreviewView : Window
 {
     private static readonly TimeSpan StatusInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan StatusTimeout = TimeSpan.FromSeconds(2);
-    private readonly Func<(bool Valid, bool Undo)> readStatus;
+    private readonly Func<(bool Valid, bool Undo, bool StandaloneOnly)> readStatus;
     private readonly DispatcherTimer timer = new(DispatcherPriority.Background) { Interval = StatusInterval };
     private readonly Button accept;
     private readonly Button undo;
     private readonly Button cancel;
     private readonly TextBox notesBox;
     private readonly TextBlock statusLabel;
-    private Task<(bool Valid, bool Undo)>? pendingStatus;
+    private Task<(bool Valid, bool Undo, bool StandaloneOnly)>? pendingStatus;
     private bool closed;
     private bool firstStatus = true;
     internal int Action { get; private set; } = 4;
 
-    internal PreviewView(string text, string notes, Func<(bool Valid, bool Undo)> status, bool? dark = null)
+    internal PreviewView(string text, string notes, Func<(bool Valid, bool Undo, bool StandaloneOnly)> status, bool? dark = null)
     {
         readStatus = status;
         Width = 876;
@@ -121,12 +121,22 @@ internal sealed class PreviewView : Window
         ViewControls.Place(actions, accept, 0, 3);
         actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         actions.SizeChanged += (_, e) =>
         {
             bool narrow = e.NewSize.Width < 440;
+            bool stacked = e.NewSize.Width < 220;
+            undo.MinWidth = narrow ? 0 : 219;
+            cancel.MinWidth = stacked ? 0 : 90;
+            accept.MinWidth = stacked ? 0 : 103;
             Grid.SetColumnSpan(undo, narrow ? 4 : 1);
+            Grid.SetColumn(cancel, stacked ? 0 : 2);
+            Grid.SetColumn(accept, stacked ? 0 : 3);
+            Grid.SetColumnSpan(cancel, stacked ? 4 : 1);
+            Grid.SetColumnSpan(accept, stacked ? 4 : 1);
             Grid.SetRow(cancel, narrow ? 1 : 0);
-            Grid.SetRow(accept, narrow ? 1 : 0);
+            Grid.SetRow(accept, stacked ? 2 : narrow ? 1 : 0);
+            accept.Margin = stacked ? new Thickness(0, 8, 0, 0) : new Thickness(12, 0, 0, 0);
             undo.Margin = new Thickness(0, 0, 0, narrow ? 8 : 0);
         };
         DockPanel.SetDock(actions, Dock.Bottom);
@@ -251,7 +261,7 @@ internal sealed class PreviewView : Window
         }
     }
 
-    private void Update((bool Valid, bool Undo)? value)
+    private void Update((bool Valid, bool Undo, bool StandaloneOnly)? value)
     {
         accept.IsEnabled = value?.Valid == true;
         undo.IsEnabled = value is { Valid: true, Undo: true };
@@ -261,6 +271,9 @@ internal sealed class PreviewView : Window
 
         string message = value switch
         {
+            { Valid: true, StandaloneOnly: true } => UiText.Pick(
+                "Zum Rückgängigmachen Vorschau schließen und md-clip --undo aufrufen.",
+                "To undo, close the preview and run md-clip --undo."),
             { Valid: true } => UiText.Pick("Bereit zum Übernehmen.", "Ready to apply."),
             null => UiText.Pick("Statusprüfung fehlgeschlagen. Bitte Vorschau schließen.", "Could not check the status. Please close the preview."),
             _ => UiText.Pick("Diese Vorschau ist nicht mehr gültig. Clipboard geändert oder Sicherung nicht mehr verfügbar; bitte neu starten.", "This preview has expired. The clipboard changed or the backup is unavailable. Open a new preview."),

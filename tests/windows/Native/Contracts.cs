@@ -14,6 +14,25 @@ internal static class Contracts
             new(ClipboardNative.UnicodeText, plain)]);
         Reject(() => Conversion.Run(invalid.Html, null, invalid.Plain, "auto", "gfm", "keep", "reject",
             true, false, _ => { }, invalid.WordHtml, invalid.InvalidHtml));
+        foreach (var header in new[] { "StartFragment:999999\r\nEndFragment:999999\r\n",
+            "StartFragment:abc\r\n", "StartFragment:0\r\nEndFragment:7\r\n", "StartFragment:3\r\nEndFragment:1\r\n" })
+        {
+            var broken = Html(header + "<p>Kontext</p>");
+            if (!broken.InvalidHtml || broken.Html != null) throw new Exception("Ungültige Auswahl übernommen.");
+            Reject(() => Conversion.Run(broken.Html, null, null, "html", "gfm", "keep", "reject",
+                true, false, _ => { }, broken.WordHtml, broken.InvalidHtml));
+            var selected = Html(header + "<p>vor<!--StartFragment-->Text<!--EndFragment-->nach</p>");
+            if (selected.InvalidHtml || !selected.Html.AsSpan().SequenceEqual("Text"u8))
+                throw new Exception("Gültige Fragmentmarker ignoriert.");
+        }
+        if (!Html("<p>Text</p>").Html.AsSpan().SequenceEqual("<p>Text</p>"u8))
+            throw new Exception("HTML ohne Header verworfen.");
+        if (Html("<p>" + string.Concat(Enumerable.Repeat("mso-x", 10)) + "</p>").WordHtml != true)
+            throw new Exception("Word am Clipboard-Eingang nicht erkannt.");
+
+        static ClipboardInput Html(string text) => ClipboardSource.ToInput([
+            new(ClipboardNative.HtmlFormat, Encoding.UTF8.GetBytes(text))]);
+
         var word = ClipboardSource.ToInput([new(ClipboardNative.HtmlFormat,
             "<html><!--microsoft-com:office--><!--StartFragment-->Text<!--EndFragment--></html>"u8.ToArray())]);
         if (word.WordHtml != true || !word.Html.AsSpan().SequenceEqual("Text"u8))
@@ -23,14 +42,38 @@ internal static class Contracts
         ClipboardService.ValidateText(new string('x', 33554431));
         Reject(() => ClipboardService.ValidateText(new string('x', 33554432)));
         CheckBusyService();
-        foreach (var mode in new[] { "--block", "--keep-pipe" })
+        var work = Directory.CreateTempSubdirectory("md-clip Prozess ");
+        try
         {
-            var watch = Stopwatch.StartNew();
-            Reject(() => ConversionPipeline.RunProcess(Environment.ProcessPath!, new byte[1024 * 1024],
-                [mode], AppContext.BaseDirectory, new Dictionary<string, string>(), false,
-                TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(7)).GetAwaiter().GetResult());
-            if (watch.Elapsed.TotalSeconds > 6) throw new Exception("Prozessfrist überschritten.");
+            const string argument = "Grüße \"mit Leerzeichen\"\\";
+            var input = new byte[1024 * 1024];
+            Random.Shared.NextBytes(input);
+            var echo = ConversionPipeline.RunProcess(Environment.ProcessPath!, input, ["--echo", argument],
+                work.FullName, new Dictionary<string, string> { ["MD_CLIP_TEST_ARGUMENT"] = argument },
+                false, TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            if (!echo.Success || !input.AsSpan().SequenceEqual(echo.Bytes) || echo.Diagnostic != "diagnostic")
+                throw new Exception("Prozessargument, Umgebung oder Standardkanäle beschädigt.");
+
+            string pidFile = Path.Combine(work.FullName, "Nachkomme.txt");
+            foreach (var mode in new[] { "--block", "--keep-pipe" })
+            {
+                var watch = Stopwatch.StartNew();
+                var result = ConversionPipeline.RunProcess(Environment.ProcessPath!, new byte[1024 * 1024],
+                    mode == "--block" ? [mode] : [mode, pidFile], work.FullName,
+                    new Dictionary<string, string>(), false, TimeSpan.FromSeconds(2))
+                    .WaitAsync(TimeSpan.FromSeconds(7)).GetAwaiter().GetResult();
+                if (result.Success || !result.TimedOut || watch.Elapsed.TotalSeconds > 6)
+                    throw new Exception("Prozessfrist nicht eingehalten: " + mode);
+            }
+            int pid = int.Parse(File.ReadAllText(pidFile));
+            try
+            {
+                using var descendant = Process.GetProcessById(pid);
+                if (!descendant.WaitForExit(1000)) throw new Exception("Nachkomme läuft nach Timeout weiter.");
+            }
+            catch (ArgumentException) { } // Windows hat den Prozess schon freigegeben.
         }
+        finally { work.Delete(true); }
         Console.WriteLine("OK: Strict, Word-Kontext, UTF-16-Grenze und blockierte Prozesskanäle.");
         return 0;
     }

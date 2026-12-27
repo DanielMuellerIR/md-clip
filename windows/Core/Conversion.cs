@@ -60,9 +60,12 @@ public static class Conversion
                 return Success(output, source, attempt.Report);
             }
 
-            string failure = attempt.Report.FailureReason(strict, attempt.ExitCode);
+            string failure = attempt.TimedOut ? attempt.Diagnostic.TrimEnd('.') :
+                attempt.Report.FailureReason(strict, attempt.ExitCode);
             if (from != "auto")
             {
+                if (attempt.TimedOut)
+                    throw new ClipException(3, attempt.Diagnostic);
                 if (attempt.Report.Reason is not null || attempt.Report.HasSimplifications)
                 {
                     LogToolDiagnostic(attempt.Diagnostic);
@@ -75,7 +78,8 @@ public static class Conversion
             failedRich = true;
             Note((UiText.German ? $"md-clip: {Label(source)} übersprungen: {failure}." : $"md-clip: Skipped {Label(source)}: {failure}."));
             Verbose((UiText.German ? $"Quelle {source} nicht konvertierbar (Exit {attempt.ExitCode}); nächste Quelle" : $"Could not convert {source} (exit {attempt.ExitCode}). Trying the next source."));
-            LogToolDiagnostic(attempt.Diagnostic);
+            if (!attempt.TimedOut)
+                LogToolDiagnostic(attempt.Diagnostic);
         }
         throw new ClipException(hadSource ? 3 : 1, UiText.Pick("Keine Quelle liefert Inhalt; Clipboard bleibt unverändert.", "No source provided content. The clipboard is unchanged."));
 

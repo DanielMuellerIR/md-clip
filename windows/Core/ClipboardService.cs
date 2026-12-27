@@ -94,6 +94,24 @@ public static class ClipboardService
         }
     }
 
+    private sealed class UnsupportedPreviewStatus : Exception;
+
+    public static (bool Valid, bool Undo, bool StandaloneOnly) PreviewStatus(string token)
+    {
+        try
+        {
+            // Der gemeinsame v1-Dienst kann älter als die Vorschau sein.
+            // Nur eine Antwort auf den neuen Befehl bestätigt tokengebundenes Undo.
+            return Request(ClipboardCommand.PreviewStatus, false, token, null,
+                response => (response.ReadInt() == 1, response.ReadInt() == 1, false));
+        }
+        catch (UnsupportedPreviewStatus)
+        {
+            var legacy = Status(token);
+            return (legacy.Valid, false, legacy.Valid && legacy.Undo);
+        }
+    }
+
     public static void StopForSetup()
     {
         if (!IsInteractive()) return;
@@ -219,6 +237,7 @@ public static class ClipboardService
                     state.Stop();
                     break;
                 case ClipboardCommand.Status:
+                case ClipboardCommand.PreviewStatus:
                     status = state.Status(token);
                     break;
                 default:
@@ -247,7 +266,7 @@ public static class ClipboardService
                 response.WriteInt(capture.Snapshot is null ? 0 : 1);
                 response.WriteEntries(capture.Sources);
             }
-            if (command == ClipboardCommand.Status)
+            if (command is ClipboardCommand.Status or ClipboardCommand.PreviewStatus)
             {
                 response.WriteInt(status.Valid ? 1 : 0);
                 response.WriteInt(status.Undo ? 1 : 0);
@@ -271,13 +290,13 @@ public static class ClipboardService
         EnsureInteractive();
         try
         {
-            using var deadline = new CancellationTokenSource(command is ClipboardCommand.Status or ClipboardCommand.Cancel
+            using var deadline = new CancellationTokenSource(command is ClipboardCommand.Status or ClipboardCommand.PreviewStatus or ClipboardCommand.Cancel
                 ? TimeSpan.FromMilliseconds(600)
                 : TimeSpan.FromSeconds(command == ClipboardCommand.Prepare ? 18 : 11));
             using var pipe = Connect(PipeName.Value, start, deadline.Token);
             if (pipe is null)
             {
-                if (command is ClipboardCommand.Status or ClipboardCommand.Cancel or ClipboardCommand.StopForSetup)
+                if (command is ClipboardCommand.Status or ClipboardCommand.PreviewStatus or ClipboardCommand.Cancel or ClipboardCommand.StopForSetup)
                     return default!;
                 throw new ClipException(1, command == ClipboardCommand.Undo
                     ? "Es gibt keine gültige Ersetzung zum Rückgängigmachen."
@@ -292,6 +311,12 @@ public static class ClipboardService
             try
             {
                 wire.CheckResult();
+            }
+            catch (IOException) when (command == ClipboardCommand.PreviewStatus && !deadline.IsCancellationRequested)
+            {
+                // Alte Dienste schließen die Verbindung nach dem unbekannten
+                // Befehl. Verbindungsfehler und Zeitlimits bleiben Statusfehler.
+                throw new UnsupportedPreviewStatus();
             }
             catch (ClipException)
             {
@@ -362,37 +387,9 @@ public static class ClipboardService
     private static void StartDetachedServer()
     {
         string path = ServerStartInfo().FileName;
-        var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>() };
-        const uint createNoWindow = 0x08000000;
-        if (!CreateProcessW(path, new StringBuilder($"\"{path}\" --internal-clipboard-server"),
-                0, 0, false, createNoWindow, 0, AppContext.BaseDirectory, ref startup, out var process))
+        if (!WindowsProcess.StartDetached(path, "--internal-clipboard-server"))
             throw Unavailable();
-        CloseHandle(process.Thread);
-        CloseHandle(process.Process);
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct StartupInfo
-    {
-        public int Size;
-        public nint Reserved, Desktop, Title;
-        public uint X, Y, Width, Height, Columns, Rows, Attributes, Flags;
-        public ushort ShowWindow, ReservedSize;
-        public nint ReservedBytes, Input, Output, Error;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ProcessInfo
-    {
-        public nint Process, Thread;
-        public uint ProcessId, ThreadId;
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern bool CreateProcessW(string application, StringBuilder command, nint processAttributes,
-        nint threadAttributes, bool inheritHandles, uint flags, nint environment, string directory,
-        ref StartupInfo startup, out ProcessInfo process);
-    [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
 
     private static string GetPipeName()
     {
@@ -499,13 +496,15 @@ public static class ClipboardService
         {
             // Der Dienst bearbeitet genau eine Anfrage zugleich. Jede neue
             // Ersetzung verbraucht die Vorbereitung und damit auch deren Token.
-            if (previewToken != null && _pending?.Token != previewToken)
+            var pending = previewToken is null ? null : _pending;
+            if (previewToken != null && pending?.Token != previewToken)
                 throw new ClipException(1, "Diese Vorschau ist nicht mehr gültig.");
             if (_undo is not { } undo)
                 throw new ClipException(1, "Es gibt keine gültige Ersetzung zum Rückgängigmachen.");
             try
             {
-                ClipboardNative.Write(window, undo.Stamp, undo.Entries, () => Stopwatch.GetElapsedTime(undo.Created) < Lifetime);
+                ClipboardNative.Write(window, undo.Stamp, undo.Entries, () =>
+                    Stopwatch.GetElapsedTime(undo.Created) < Lifetime && (pending is null || IsActive(pending)));
                 _undo = null;
                 ClearPending();
             }

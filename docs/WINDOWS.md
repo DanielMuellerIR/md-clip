@@ -38,6 +38,11 @@ Dessen Aktionen sind `--convert` (Standard), `--preview`, `--undo`, `--settings`
 Strg+Z nimmt die vorherige Ersetzung zurück. Kopieren aus dem Fenster kann
 die Vorbereitung wie jede andere neue Kopie ungültig machen.
 
+Läuft noch ein älterer Zwischenablagedienst, kann die Rücknahme im Fenster
+gesperrt sein. Zeigt die Vorschau den entsprechenden Hinweis, das Fenster
+schließen und `md-clip --undo` aufrufen. Installierte und portable Kopien
+nutzen innerhalb einer Benutzersitzung denselben Dienst.
+
 Datei und stdin benötigen ohne `--replace` keinen Desktop. Für bytegenaue Pipes
 binäre Streams verwenden. Ältere PowerShell-Versionen können Ein-/Ausgaben
 nativer Programme als Text umkodieren. Das Windows-Textformat der
@@ -143,14 +148,14 @@ powershell -NoProfile -STA -File tests/windows/office.ps1 -Isolated -Cli $cli
 | Prüfung | Erwartetes Ergebnis |
 |---|---|
 | `cli.py` | Gleiche Markdown-Fixtures, Binärdaten, Berichte, Fehlercodes und Doctor-Ausgabe |
-| `Views` | 860 × 660 und 640 × 520 logische Pixel, Hell/Dunkel, lesbares Textende, kein Fokuswechsel |
-| `clipboard.ps1 -Gui` | Einstellungen, alle drei Antworten, native Vorschau und CLI-Fenster, Konkurrenz und einmaliges Undo |
+| `Views` | Standardgrößen und 256 logische Pixel Arbeitsbreite, Hell/Dunkel, Sprache der Bedienelemente, lesbares Textende, kein Fokuswechsel |
+| `clipboard.ps1 -Gui` | Einstellungen, alle drei Antworten auf Deutsch und Englisch, native Vorschau und CLI-Fenster, Konkurrenz und einmaliges Undo |
 | `-HelperFailure` | Der Test beendet den eigenen Helfer. Der neue Text bleibt erhalten, die Sicherung verfällt. |
 | `-ExpiryOnly` | Nach zehn Minuten ohne weiteren Kopiervorgang ist keine Rücknahme mehr möglich. |
-| `Native` | Verzögerte Lieferung, Bitmap und synthetisierte Formate sowie Fehler beim Schreiben |
+| `Native` | HTML-Auswahl, Prozessfristen und Nachkommen, verzögerte Lieferung, Bitmap und synthetisierte Formate sowie Fehler beim Schreiben |
 | `terminal.py` | Die Antwort kommt aus der eigenen Testkonsole, die Nutzdaten aus stdin. |
 | `office.ps1` | HTML und Unicode aus Edge, Office-Rich-Text, Schutz bei aktiven OLE-Objekten |
-| `install.ps1` | Installation, Startmenüaktionen, PATH, Konvertierung, Deinstallation und Erhalt der Einstellung |
+| `install.ps1` | Installation, Startmenüaktionen nach Sprachwechsel, PATH, Konvertierung, Deinstallation und Erhalt der Einstellung |
 
 Für den Upgrade-Test eine frühere Testversion per `build.ps1 -Version`
 bauen und in einem separaten Benutzerkonto installieren. Danach prüft

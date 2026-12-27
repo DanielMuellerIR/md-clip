@@ -33,36 +33,40 @@ to_utf8() {
 
 # linux_clip_read: Liest den ersten verfügbaren der übergebenen MIME-Typen
 # vom Clipboard und gibt ihn als UTF-8 auf stdout aus.
-# Exit 0 = etwas gefunden, Exit 1 = keiner der Typen liegt an.
+# Exit 0 = etwas gefunden, Exit 1 = kein Typ vorhanden, Exit 2 = Daten unlesbar.
 #
 # Mehrere Typen, weil sich die Programme nicht einig sind: RTF liegt je nach
 # Quelle als text/rtf oder als application/rtf an.
 linux_clip_read() {
-  local mime tmp="$WORK_DIR/clipboard-source"
+  local mime tmp="$WORK_DIR/clipboard-source" failed=1
 
   for mime in "$@"; do
-    # `|| continue`: Fehlt der Typ auf dem Clipboard, melden xclip und
-    # wl-paste einen Fehler — das ist hier kein Problem, sondern die
-    # normale Antwort „hab ich nicht", also nächsten Typ probieren.
+    # Ein fehlender Typ liefert keine Daten. Teilausgaben dagegen belegen
+    # einen Lesefehler, auch wenn der nächste MIME-Typ gar nicht vorliegt.
     if [ "$CLIP_BACKEND" = "wayland" ]; then
-      run_clip_reader wl-paste --no-newline --type "$mime" > "$tmp" 2>/dev/null || continue
+      run_clip_reader wl-paste --no-newline --type "$mime" > "$tmp" 2>/dev/null
     else
-      run_clip_reader xclip -selection clipboard -target "$mime" -out > "$tmp" 2>/dev/null || continue
-    fi
+      run_clip_reader xclip -selection clipboard -target "$mime" -out > "$tmp" 2>/dev/null
+    fi || {
+      if [ -s "$tmp" ]; then failed=2; fi
+      continue
+    }
 
     # Eine leere Datei kann entstehen, weil
     # manche xclip-Versionen bei fehlendem Typ trotzdem Exit 0 melden und
     # einfach nichts ausgeben.
     if [ -s "$tmp" ]; then
       # Auch bei Abbruch räumt die CLI das Arbeitsverzeichnis auf.
-      to_utf8 "$tmp" || { rm -f "$tmp"; return 1; }
-      rm -f "$tmp"
+      # iconv kann vor einem Fehler bereits einen Teil ausgegeben haben.
+      to_utf8 "$tmp" > "$tmp.utf8" || { failed=2; continue; }
+      cat "$tmp.utf8" || return 2
+      rm -f "$tmp" "$tmp.utf8"
       return 0
     fi
   done
 
-  rm -f "$tmp"
-  return 1
+  rm -f "$tmp" "$tmp.utf8"
+  return "$failed"
 }
 
 # clip_read_html: HTML-Flavor vom Clipboard holen.

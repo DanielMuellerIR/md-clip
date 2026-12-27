@@ -23,11 +23,19 @@ internal sealed class Provider : NativeWindow
     public static int Main(string[] args)
     {
         if (args is ["--contracts"]) return Contracts.Run();
+        if (args is ["--echo", var value])
+        {
+            if (value != Environment.GetEnvironmentVariable("MD_CLIP_TEST_ARGUMENT")) return 2;
+            Console.OpenStandardInput().CopyTo(Console.OpenStandardOutput());
+            Console.Error.Write("diagnostic");
+            return 0;
+        }
         if (args is ["--block"]) { Thread.Sleep(15000); return 0; }
-        if (args is ["--keep-pipe"])
+        if (args is ["--keep-pipe", var pidFile])
         {
             using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--block")
                 { UseShellExecute = false });
+            File.WriteAllText(pidFile, child!.Id.ToString());
             return 0;
         }
         if (args is not ["--isolated", var path] || !File.Exists(path)) return 2;
@@ -84,7 +92,7 @@ internal sealed class Provider : NativeWindow
     {
         Run("--stdin --plain --replace --undo-mode safe", Replacement);
         string stale = ClipboardService.Read(true, "none").Token!;
-        Check(ClipboardService.Status(stale) == (true, true), "Vorschau mit Undo");
+        Check(ClipboardService.PreviewStatus(stale) == (true, true, false), "Vorschau mit Undo");
         ClipboardService.Cancel(stale);
         Run("--stdin --plain --replace --undo-mode safe", "Zweite Ersetzung");
         try

@@ -32,6 +32,12 @@ from clipboard_undo.x11 import X11, X11Format, X11Stamp
 
 class UpgradeTests(unittest.TestCase):
     def test_existing_service_keeps_undo(self):
+        for rejection in ({"code": 2, "error": "Unbekannter Clipboard-Undo-Aufruf."},
+                          {"code": 2, "error": "Changed message", "reason": "unknown-command"}):
+            with self.subTest(rejection=rejection):
+                self.check_upgrade(rejection)
+
+    def check_upgrade(self, rejection):
         state = State(FakeClipboard())
         state.command("replace", state.command("prepare", "", b""), b"previous")
         previous = state.saved
@@ -40,7 +46,7 @@ class UpgradeTests(unittest.TestCase):
             def respond(data):
                 command = json.loads(data[daemon.REQUEST_LENGTH.size:])["command"]
                 if command == "prepare-optional":
-                    result = {"code": 2, "error": "Unbekannter Clipboard-Undo-Aufruf."}
+                    result = rejection
                 else:
                     result = {"code": 0, "result": state.command(command, "", b"")}
                 connection.recv.return_value = json.dumps(result).encode() + b"\n"

@@ -95,6 +95,11 @@ if name == "clipboard-html" or "text/html" in args:
     kind = "html"
 if name == "clipboard-rtf" or "text/rtf" in args or "application/rtf" in args:
     kind = "rtf"
+if name == "clipboard-html" and os.environ.get("HTML_READ_STATUS"):
+    sys.exit(int(os.environ["HTML_READ_STATUS"]))
+if "text/rtf" in args and os.environ.get("PARTIAL_RTF"):
+    print("incomplete")
+    sys.exit(1)
 if kind == "html" and os.environ.get("BLOCK_HTML"):
     import signal
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -116,7 +121,9 @@ exit 92
 
 CAT_MOCK = r"""#!/bin/sh
 if [ "${MOCK_TRACK_CAT:-}" = 1 ]; then
-    printf '%s\n' "$$" > "$MOCK_ROOT/io-cat-pid"
+    # Erst die vollständige PID sichtbar machen.
+    printf '%s\n' "$$" > "$MOCK_ROOT/io-cat-pid.tmp"
+    mv "$MOCK_ROOT/io-cat-pid.tmp" "$MOCK_ROOT/io-cat-pid"
 fi
 exec /bin/cat "$@"
 """
@@ -663,6 +670,9 @@ class ClipboardCases:
     def test_blocked_html_discards_partial_output(self):
         self.env.update(BLOCK_HTML="1", UNDO_INCOMPLETE="1")
         (self.base / "plain").write_bytes(b"complete")
+        self.run_cli(["--strict", "--replace", "--undo-mode", "always"], rc=3)
+        self.assertFalse((self.base / "written").exists())
+        self.assertEqual(self.undo_calls(), ["prepare-optional", "cancel"])
         self.run_cli(["--replace", "--undo-mode", "always"])
         self.assertEqual((self.base / "written").read_bytes(), b"complete")
 
@@ -1121,6 +1131,13 @@ class ClipboardCases:
 
 
 class LinuxClipboardCases(ClipboardCases):
+    def test_partial_rtf_before_alternative_mime(self):
+        self.env.update(PARTIAL_RTF="1")
+        (self.base / "plain").write_bytes(b"plain")
+        self.run_cli(["--strict"], rc=3)
+        (self.base / "rtf").write_bytes(br"{\rtf1\ansi complete}")
+        self.assertEqual(self.run_cli(["--strict"]).stdout, b"complete\n")
+
     def test_native_preview_is_unavailable(self):
         (self.base / "preview-data").unlink(missing_ok=True)
         self.run_cli(["--replace", "--preview-window"], rc=2)
@@ -1171,6 +1188,13 @@ class MacOSClipboardTests(ClipboardCases, CliTestCase):
             self.assertEqual(output.read_bytes(), b"protected" if rc else b"markdown")
         self.env["DIALOG_RESULT"] = "cancel"
         self.run_cli(["--plain", "--replace"])
+
+    def test_strict_distinguishes_undecodable_html_from_no_data(self):
+        (self.base / "plain").write_bytes(b"plain")
+        self.env.update(HTML_READ_STATUS="2")
+        self.run_cli(["--strict"], rc=3)
+        self.env.update(HTML_READ_STATUS="137")
+        self.assertEqual(self.run_cli(["--strict"]).stdout, b"plain")
 
     def test_native_preview_requires_undo_status(self):
         self.env["UNDO_FAIL_STATUS"] = "1"

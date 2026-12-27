@@ -4,7 +4,7 @@ namespace MdClip;
 
 internal static class Views
 {
-    internal static int Preview(string text, string notes, Func<(bool Valid, bool Undo)> status)
+    internal static int Preview(string text, string notes, Func<(bool Valid, bool Undo, bool StandaloneOnly)> status)
     {
         var window = new PreviewView(text, notes, status);
         window.ShowDialog();

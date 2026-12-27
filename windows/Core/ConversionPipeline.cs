@@ -1,12 +1,13 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace MdClip;
 
-internal sealed record ConversionAttempt(byte[]? Bytes, int ExitCode, ConversionReport Report, string Diagnostic);
+internal sealed record ConversionAttempt(byte[]? Bytes, int ExitCode, ConversionReport Report, string Diagnostic, bool TimedOut = false);
 
 internal static class ConversionPipeline
 {
@@ -133,6 +134,12 @@ internal static class ConversionPipeline
                 return Finish(3, null);
             return Finish(0, tidy.Bytes);
         }
+        catch (TimeoutException error)
+        {
+            // Auch nach einem Timeout muss ein beschädigter Bericht den Lauf
+            // abbrechen. Frühere Hinweise dürfen den Timeout nicht verdecken.
+            return Finish(3, null) with { TimedOut = true, Diagnostic = error.Message };
+        }
         catch (DecoderFallbackException)
         {
             diagnostic.AppendLine(UiText.Pick("HTML konnte nicht als Unicode gelesen werden.", "Could not read HTML as Unicode."));
@@ -156,6 +163,8 @@ internal static class ConversionPipeline
         {
             var result = RunProcess(executable, data, arguments, folder, env, allowEarlyClose,
                 TimeSpan.FromSeconds(60)).GetAwaiter().GetResult();
+            if (result.TimedOut)
+                throw new TimeoutException(result.Diagnostic);
             if (ConversionReport.IsWriteError(result.Diagnostic))
                 throw new ClipException(3, ConversionReport.WriteError);
             if (result.Diagnostic.Length > 0)
@@ -179,17 +188,7 @@ internal static class ConversionPipeline
     internal static async Task<StageResult> RunProcess(string executable, byte[] input, string[] arguments,
         string folder, IReadOnlyDictionary<string, string> env, bool allowEarlyClose, TimeSpan timeout)
     {
-        var startInfo = new ProcessStartInfo(executable)
-        {
-            CreateNoWindow = true,
-            WorkingDirectory = folder,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = Utf8,
-            StandardErrorEncoding = Utf8,
-        };
+        var startInfo = new ProcessStartInfo(executable) { WorkingDirectory = folder };
         foreach (string argument in arguments)
             startInfo.ArgumentList.Add(argument);
         // Die mitgelieferten Module verwenden, auch wenn ein anderes Perl eingerichtet ist.
@@ -199,43 +198,39 @@ internal static class ConversionPipeline
         foreach (var (name, value) in env)
             startInfo.Environment[name] = value;
 
-        using var process = Process.Start(startInfo) ?? throw new Win32Exception(UiText.Pick("Kein Kindprozess gestartet.", "No child process started."));
-        // Ein Nachkomme kann die Ausgabepipe auch nach Ende des direkten
-        // Kindes offen halten. Das Job-Handle erreicht ihn in diesem Fall noch.
         using var job = CreateJobObjectW(0, null);
-        bool assigned = !job.IsInvalid && AssignProcessToJobObject(job, process.SafeHandle);
-        var output = new MemoryStream();
-        Task stdout = process.StandardOutput.BaseStream.CopyToAsync(output);
-        Task<string> stderr = process.StandardError.ReadToEndAsync();
-        Task<bool> sent = SendInput(process.StandardInput.BaseStream, input);
-        var completed = Task.WhenAll(stdout, stderr, sent, process.WaitForExitAsync());
+        if (job.IsInvalid) throw new Win32Exception();
+        using var stdin = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
+        using var stdout = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+        using var stderr = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+        using var process = WindowsProcess.StartInJob(startInfo, job, stdin, stdout, stderr);
+        using var output = new MemoryStream();
+        using var errors = new StreamReader(stderr, Utf8);
+        var read = stdout.CopyToAsync(output);
+        var diagnostic = errors.ReadToEndAsync();
+        var sent = SendInput(stdin, input);
+        var exit = Task.Run(() => WindowsProcess.Wait(process));
+        var completed = Task.WhenAll(read, diagnostic, sent, exit);
         try
         {
             await completed.WaitAsync(timeout).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
-            try
-            {
-                if (!assigned || !TerminateJobObject(job, 1))
-                    process.Kill(entireProcessTree: true);
-            }
-            catch (Exception error) when (error is InvalidOperationException or Win32Exception or AggregateException)
-            {
-                // Bereits beendet oder nicht mehr erreichbar. Auch dann die lokalen Pipes schließen.
-            }
-            process.StandardInput.BaseStream.Dispose();
-            process.StandardOutput.BaseStream.Dispose();
-            process.StandardError.BaseStream.Dispose();
-            // Nach dem Schließen noch laufende Lese-/Schreibaufgaben abwarten.
-            // Ein vererbtes Handle darf auch das Aufräumen nicht blockieren.
+            // Der Job umfasst auch Nachkommen, die noch eine Pipe offen halten.
+            if (!TerminateJobObject(job, 1))
+                throw new ClipException(3, UiText.Pick("Konvertierungswerkzeug konnte nicht beendet werden.",
+                    "Could not stop the conversion tool."));
             try { await completed.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false); }
             catch (Exception error) when (error is IOException or ObjectDisposedException or TimeoutException
                 or OperationCanceledException) { }
-            throw new ClipException(3, UiText.Pick("Zeitlimit für das Konvertierungswerkzeug überschritten.", "The conversion tool timed out."));
+            if (diagnostic.IsCompletedSuccessfully && ConversionReport.IsWriteError(diagnostic.Result))
+                throw new ClipException(3, ConversionReport.WriteError);
+            return new StageResult(false, [], UiText.Pick("Zeitlimit für das Konvertierungswerkzeug überschritten.",
+                "The conversion tool timed out."), TimedOut: true);
         }
-        bool succeeded = process.ExitCode == 0 && (allowEarlyClose || await sent.ConfigureAwait(false));
-        return new StageResult(succeeded, output.ToArray(), (await stderr.ConfigureAwait(false)).TrimEnd());
+        bool succeeded = exit.Result == 0 && (allowEarlyClose || sent.Result);
+        return new StageResult(succeeded, output.ToArray(), diagnostic.Result.TrimEnd());
     }
 
     private static async Task<bool> SendInput(Stream stream, byte[] input)
@@ -253,12 +248,10 @@ internal static class ConversionPipeline
         }
     }
 
-    [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateJobObjectW(nint attributes, string? name);
-    [DllImport("kernel32.dll")]
-    private static extern bool AssignProcessToJobObject(SafeFileHandle job, SafeProcessHandle process);
-    [DllImport("kernel32.dll")]
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool TerminateJobObject(SafeFileHandle job, uint exitCode);
 
-    internal sealed record StageResult(bool Success, byte[] Bytes, string Diagnostic);
+    internal sealed record StageResult(bool Success, byte[] Bytes, string Diagnostic, bool TimedOut = false);
 }

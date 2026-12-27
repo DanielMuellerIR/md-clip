@@ -121,7 +121,7 @@ $result = [ordered] @{
 
 try {
     $silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
-    Invoke-SetupProcess $setup.FullName ($silent + @('/TASKS=addtopath', '/NOCLOSEAPPLICATIONS', '/NORESTARTAPPLICATIONS')) `
+    Invoke-SetupProcess $setup.FullName ($silent + @('/LANG=german', '/TASKS=addtopath', '/NOCLOSEAPPLICATIONS', '/NORESTARTAPPLICATIONS')) `
         (Join-Path $scratch 'setup.log')
     foreach ($file in $cli, $app, $uninstaller) {
         Assert-Check (Test-Path -LiteralPath $file -PathType Leaf) "Installierte EXE fehlt: $file"
@@ -180,9 +180,14 @@ try {
         # Auch eine defekte Installation ohne aktiven Dienst ist reparierbar.
         $core = Join-Path $installDir 'MdClip.Core.dll'
         Remove-Item -LiteralPath $core
-        Invoke-SetupProcess $setup.FullName ($silent + @('/TASKS=addtopath', '/NOCLOSEAPPLICATIONS')) `
+        Invoke-SetupProcess $setup.FullName ($silent + @('/LANG=english', '/TASKS=addtopath', '/NOCLOSEAPPLICATIONS')) `
             (Join-Path $scratch 'repair.log')
         Assert-Check (Test-Path -LiteralPath $core -PathType Leaf) 'Reparatur fehlgeschlagen.'
+        $links = @(Get-ChildItem -LiteralPath $shortcuts -Filter '*.lnk' -File)
+        Assert-Check ($links.Count -eq 4) 'Sprachwechsel hat alte Verknuepfungen hinterlassen.'
+        foreach ($label in 'Convert', 'Preview', 'Undo', 'Settings') {
+            Assert-Check ($links.BaseName -ccontains "md-clip $([char]0x2013) $label") "Englischer Link fehlt: $label"
+        }
         Remove-Item -LiteralPath $core
         $uninstallAttempted = $true
         Invoke-SetupProcess $uninstaller $silent (Join-Path $scratch 'uninstall.log')

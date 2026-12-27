@@ -663,10 +663,25 @@ read_source() {
 
 # Quellen einmal lesen, dann in fester Reihenfolge versuchen. Ein fehlender
 # Flavor ist keine erfolgreiche leere Eingabe und darf nicht ersetzen.
+read_auto_rich() {
+  local dest="$WORK_DIR/$1" status
+  read_source "$1" "$dest" 2>/dev/null && return 0
+  status=$?
+  # Exit 2 belegt unlesbare Daten auch vor der ersten UTF-8-Ausgabe.
+  if [ -s "$dest" ] || [ "$status" -eq 2 ]; then
+    FAILED_RICH=1
+    HAD_SOURCE=1
+    conversion_note "$(msgf "md-clip: %s konnte nicht vollständig gelesen werden." "md-clip: Could not read all %s data." "$(source_label "$1")")"
+  fi
+  rm -f "$dest"
+}
+
+HAD_SOURCE=0
+FAILED_RICH=0
 ORDER=("$FROM")
 if [ "$FROM" = auto ]; then
-  read_source html "$WORK_DIR/html" 2>/dev/null || rm -f "$WORK_DIR/html"
-  read_source rtf "$WORK_DIR/rtf" 2>/dev/null || rm -f "$WORK_DIR/rtf"
+  read_auto_rich html
+  read_auto_rich rtf
   read_source plain "$WORK_DIR/plain" 2>/dev/null || rm -f "$WORK_DIR/plain"
   ORDER=(html rtf plain)
   if [ -s "$WORK_DIR/html" ] && is_mso_html "$WORK_DIR/html"; then
@@ -709,8 +724,6 @@ convert_source() {
   fi
 }
 
-HAD_SOURCE=0
-FAILED_RICH=0
 REPORT_FAILED=0
 for source_kind in "${ORDER[@]}"; do
   if [ ! -s "$WORK_DIR/$source_kind" ]; then

@@ -968,8 +968,8 @@ else
 
   # --- Roundtrip 1c: beschaedigter BOM-HTML-Flavor (nur macOS) ---
   # Eine BOM ist eine verbindliche Kodierungsangabe. Passt sie nicht zum Inhalt,
-  # muss clipboard-html mit Exit 1 abbrechen, damit der Auto-Pfad den
-  # vorhandenen Plain-Text nimmt. Bis zum Fund vom 2026-08-28 lief der Fall bis
+  # meldet clipboard-html mit Exit 2 einen Lesefehler. Nur ohne --strict ist
+  # der Klartext zulässig. Bis zum Fund vom 2026-08-28 lief der Fall bis
   # zum Latin-1-Zweig durch und lieferte Zeichensalat mit Exit 0 — md-clip hielt
   # das fuer brauchbaren Rich Text und ersetzte mit --replace das Clipboard
   # damit. Die Bytes ff fe 00 d8 sind eine UTF-16-LE-BOM plus ein einzelnes
@@ -991,7 +991,10 @@ else
     printf 'reiner Text' > "$BROKEN_BOM_EXPECTED_FILE"
     "$PRODUCT_CLI" --quiet > "$BROKEN_BOM_ACTUAL_FILE" 2>/dev/null || true
 
-    if cmp -s "$BROKEN_BOM_EXPECTED_FILE" "$BROKEN_BOM_ACTUAL_FILE"; then
+    strict_status=0
+    "$PRODUCT_CLI" --strict --quiet > "$TEST_RUNTIME/broken-bom.strict" 2>/dev/null || strict_status=$?
+    if cmp -s "$BROKEN_BOM_EXPECTED_FILE" "$BROKEN_BOM_ACTUAL_FILE" &&
+        [ "$strict_status" -eq 3 ] && [ ! -s "$TEST_RUNTIME/broken-bom.strict" ]; then
       echo "✓ broken-bom-html (kaputte BOM faellt auf Plain-Text zurueck)"
       PASSED=$((PASSED + 1))
     else

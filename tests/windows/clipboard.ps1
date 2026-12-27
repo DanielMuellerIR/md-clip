@@ -472,10 +472,11 @@ public static class MdClipTestUi
 }
 
 function Invoke-TestApp {
-    param([string]$Argument, [int]$ExitCode, [scriptblock]$Interact)
+    param([string]$Argument, [int]$ExitCode, [scriptblock]$Interact, [string]$Language = 'de')
     $info = [Diagnostics.ProcessStartInfo]::new($AppPath, $Argument)
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
+    $info.EnvironmentVariables['MD_CLIP_LANGUAGE'] = $Language
     $app = [Diagnostics.Process]::Start($info)
     try {
         & $Interact $app
@@ -579,37 +580,43 @@ function Test-Gui {
     $replacementWindow = 'md-clip-replace-confirmation'
     $expectedMarkdown = '**März 😀**'
     try {
-        Invoke-TestApp -Argument '--settings' -ExitCode 0 -Interact {
-            param($app)
-            [void][MdClipTestUi]::Act($app, 'md-clip-settings', 'md-clip-mode-ask', 'select', '')
-            [void][MdClipTestUi]::Act($app, 'md-clip-settings', 'md-clip-settings-save', 'invoke', '')
-        }
-        Assert-Mode 'ask'
-
-        # Die App-Vorschau erreicht dieselbe Rückfrage wie --convert, ohne die geplante Update-Suche.
-        foreach ($decision in @('cancel', 'once', 'always')) {
-            Publish-Original -Oversize
-            $expectedExit = if ($decision -eq 'cancel') { 4 } else { 0 }
-            Invoke-TestApp -Argument '--preview' -ExitCode $expectedExit -Interact {
+        foreach ($language in 'de', 'en') {
+            $warning = if ($language -eq 'de') {
+                'Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen'
+            } else {
+                'You may lose the current clipboard contents'
+            }
+            Invoke-TestApp -Language $language -Argument '--settings' -ExitCode 0 -Interact {
                 param($app)
-                [void][MdClipTestUi]::Act($app, $previewWindow, $previewAccept, 'invoke', '')
-                [void][MdClipTestUi]::Act($app, $replacementWindow, '', 'contains-label',
-                    'Der aktuelle Inhalt der Zwischenablage kann beim Ersetzen verloren gehen')
-                Assert-Sequence $script:LastTestSequence
-                Assert-OriginalFormats
-                [void][MdClipTestUi]::Act($app, $replacementWindow, "md-clip-replace-$decision", 'invoke', '')
+                [void][MdClipTestUi]::Act($app, 'md-clip-settings', 'md-clip-mode-ask', 'select', '')
+                [void][MdClipTestUi]::Act($app, 'md-clip-settings', 'md-clip-settings-save', 'invoke', '')
             }
-            if ($decision -eq 'cancel') {
-                Assert-Sequence $script:LastTestSequence
-                Assert-OriginalFormats
+            Assert-Mode 'ask'
+
+            # Die App-Vorschau erreicht dieselbe Rückfrage wie --convert, ohne die geplante Update-Suche.
+            foreach ($decision in @('cancel', 'once', 'always')) {
+                Publish-Original -Oversize
+                $expectedExit = if ($decision -eq 'cancel') { 4 } else { 0 }
+                Invoke-TestApp -Language $language -Argument '--preview' -ExitCode $expectedExit -Interact {
+                    param($app)
+                    [void][MdClipTestUi]::Act($app, $previewWindow, $previewAccept, 'invoke', '')
+                    [void][MdClipTestUi]::Act($app, $replacementWindow, '', 'contains-label', $warning)
+                    Assert-Sequence $script:LastTestSequence
+                    Assert-OriginalFormats
+                    [void][MdClipTestUi]::Act($app, $replacementWindow, "md-clip-replace-$decision", 'invoke', '')
+                }
+                if ($decision -eq 'cancel') {
+                    Assert-Sequence $script:LastTestSequence
+                    Assert-OriginalFormats
+                }
+                else {
+                    $script:LastTestSequence = [MdClipTestClipboard]::Sequence
+                    Assert-Text $expectedMarkdown
+                    Assert-RichFormatsGone
+                }
+                Invoke-Cli -Arguments @('--undo', '--quiet') -ExitCode 1
+                if ($decision -eq 'always') { Assert-Mode 'always' } else { Assert-Mode 'ask' }
             }
-            else {
-                $script:LastTestSequence = [MdClipTestClipboard]::Sequence
-                Assert-Text $expectedMarkdown
-                Assert-RichFormatsGone
-            }
-            Invoke-Cli -Arguments @('--undo', '--quiet') -ExitCode 1
-            if ($decision -eq 'always') { Assert-Mode 'always' } else { Assert-Mode 'ask' }
         }
         Write-Host 'OK: GUI-Einstellung ask und Rückfrage mit Abbrechen, Einmal ja und Immer ja.'
 

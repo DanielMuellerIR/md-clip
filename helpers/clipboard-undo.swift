@@ -84,6 +84,7 @@ private struct Request: Codable {
 private struct Reply: Codable {
     var status: Int
     var message: String?
+    var reason: String?
     var token: String?
     var snapshot: Snapshot?
     var count: Int?
@@ -737,7 +738,8 @@ struct ClipboardUndo {
                     committed = nil
                     stopping = true
                     reply = Reply(status: 0)
-                default: throw fail(1, "Der Undo-Befehl ist ungültig.")
+                default:
+                    reply = Reply(status: 1, message: "Der Undo-Befehl ist ungültig.", reason: "unknown-command")
                 }
             } catch let error as Failure {
                 reply = Reply(status: error.status, message: error.message)
@@ -869,9 +871,9 @@ struct ClipboardUndo {
         let reply: Reply = try receive(fd, deadline: deadline)
         // Ein älterer Dienst hält eventuell noch eine gültige Sicherung.
         // Nur bei seiner expliziten Ablehnung den sicheren Befehl versuchen.
-        if command == "prepare-optional", reply.status == 1,
-            reply.message == "Der Undo-Befehl ist ungültig."
-        {
+        let unknownCommand = reply.reason.map { $0 == "unknown-command" }
+            ?? (reply.message == "Der Undo-Befehl ist ungültig.")
+        if command == "prepare-optional", reply.status == 1, unknownCommand {
             let legacy = try connectService()
             defer { close(legacy) }
             try transmit(legacy, Request(command: "prepare"), deadline: deadline)
@@ -927,7 +929,7 @@ struct ClipboardUndo {
                 } else if let token = reply.token {
                     print(reply.unsecured == true ? "unsecured:\(token)" : token)
                 }
-                if let message = reply.message {
+                if let message = reply.reason == "unknown-command" ? "Der Undo-Befehl ist ungültig." : reply.message {
                     FileHandle.standardError.write(Data((undoMessage(message) + "\n").utf8))
                 }
                 exit(Int32(reply.status))

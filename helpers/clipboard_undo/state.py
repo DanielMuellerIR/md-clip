@@ -99,4 +99,4 @@ class State(Generic[Stamp, Snapshot]):
                 raise UndoError("Clipboard wurde nach der Konvertierung geändert.")
             self.clipboard.publish(saved.snapshot)
             return ""
-        raise UndoError("Unbekannter Clipboard-Undo-Aufruf.", 2)
+        raise UndoError("Unbekannter Clipboard-Undo-Aufruf.", 2, "unknown-command")

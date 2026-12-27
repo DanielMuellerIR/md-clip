@@ -176,7 +176,7 @@ def serve_requests(server: socket.socket, clipboard: Clipboard[Stamp, Snapshot])
                         prepared_token = state.pending.token
                 response = {"code": 0, "result": result}
             except UndoError as error:
-                response = {"code": error.code, "error": str(error)}
+                response = {"code": error.code, "error": str(error), "reason": error.reason}
             except (ValueError, TypeError, OSError):
                 response = {"code": 2, "error": "Ungültige Clipboard-Undo-Anfrage oder Verbindung."}
             try:

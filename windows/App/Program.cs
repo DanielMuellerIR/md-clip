@@ -11,7 +11,7 @@ internal sealed class Desktop : IInteraction
     public string Ask() => Views.Ask();
     public bool Confirm(byte[] bytes) => throw new InvalidOperationException();
     public int Preview(string text, string notes, string token) =>
-        Views.Preview(text, notes, () => ClipboardService.Status(token));
+        Views.Preview(text, notes, () => ClipboardService.PreviewStatus(token));
 }
 
 internal static class Program

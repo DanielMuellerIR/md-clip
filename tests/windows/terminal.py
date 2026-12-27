@@ -19,7 +19,6 @@ def test_preview(cli):
     write.restype = wintypes.BOOL
     original = b"Terminaltest vorher"
     replacement = b"Terminaltest nachher"
-    subprocess.run([cli, "--stdin", "--plain", "--replace", "--quiet"], input=original, timeout=15, check=True)
     try:
         # Ausschließlich in den Eingabepuffer unserer eigenen Konsole schreiben.
         # Die Nutzdaten kommen separat über stdin.
@@ -27,6 +26,7 @@ def test_preview(cli):
             handle = msvcrt.get_osfhandle(console.fileno())
             for language, answer, expected in (("de", "nein", 4), ("de", "ja", 0),
                                                ("en", "ja", 4), ("en", "yes", 0)):
+                subprocess.run([cli, "--stdin", "--plain", "--replace", "--quiet"], input=original, timeout=15, check=True)
                 events = b"".join(
                     struct.pack("<H2xiHHHHI", 1, pressed, 1, ord(char.upper()), 0, ord(char), 0)
                     for char in answer + "\r" for pressed in (1, 0)

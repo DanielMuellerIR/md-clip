@@ -3,7 +3,7 @@ import Foundation
 
 func decodeHTML(_ data: Data) -> String? {
     // Ein BOM legt die Kodierung verbindlich fest. Fehlerhafte Daten sollen
-    // den Klartext-Fallback auslösen und nicht als Latin-1 erscheinen.
+    // als Lesefehler erkennbar bleiben und nicht als Latin-1 erscheinen.
     let bytes = [UInt8](data.prefix(3))
 
     if bytes.starts(with: [0xFF, 0xFE]) || bytes.starts(with: [0xFE, 0xFF]) {
@@ -28,7 +28,7 @@ guard let data = NSPasteboard.general.data(forType: .html) else {
 guard let html = decodeHTML(data) else {
     let message = (ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] == "de" ? "HTML auf dem Clipboard ist nicht dekodierbar (BOM passt nicht zum Inhalt).\n" : "Cannot decode clipboard HTML. The byte order mark does not match the content.\n")
     FileHandle.standardError.write(Data(message.utf8))
-    exit(1)
+    exit(2)  // Daten vorhanden, aber nicht dekodierbar.
 }
 guard html.range(of: #"\S"#, options: .regularExpression) != nil else {
     FileHandle.standardError.write(Data((ProcessInfo.processInfo.environment["MD_CLIP_LANGUAGE"] == "de" ? "HTML auf dem Clipboard ist leer.\n" : "The HTML on the clipboard is empty.\n").utf8))

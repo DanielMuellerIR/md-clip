@@ -44,15 +44,19 @@ internal static partial class ClipboardSource
         var headerEnd = Math.Min(8192, firstTag >= 0 ? firstTag : bytes.Length);
         var header = Encoding.ASCII.GetString(bytes[..headerEnd]);
         var offsets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        int fieldsEnd = 0;
+        bool declaredFragment = false;
         foreach (Match match in OffsetPattern().Matches(header))
         {
+            fieldsEnd = match.Index + match.Length;
+            declaredFragment |= match.Groups[1].Value.EndsWith("Fragment", StringComparison.OrdinalIgnoreCase);
             if (int.TryParse(match.Groups[2].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var offset))
                 offsets.TryAdd(match.Groups[1].Value, offset);
         }
 
         int start = offsets.GetValueOrDefault("StartFragment", -1);
         int end = offsets.GetValueOrDefault("EndFragment", -1);
-        bool validFragment = start >= 0 && start <= end && end <= bytes.Length;
+        bool validFragment = start >= fieldsEnd && start <= end && end <= bytes.Length;
         int startHtml = offsets.GetValueOrDefault("StartHTML", -1);
         int endHtml = Math.Min(offsets.GetValueOrDefault("EndHTML", bytes.Length), bytes.Length);
         if (startHtml < 0 || startHtml > bytes.Length || endHtml < startHtml || endHtml > bytes.Length)
@@ -74,15 +78,21 @@ internal static partial class ClipboardSource
             var opening = "<!--StartFragment-->"u8;
             var openingIndex = document.IndexOf(opening);
             var closingIndex = document.LastIndexOf("<!--EndFragment-->"u8);
-            fragment = openingIndex >= 0 && closingIndex >= openingIndex + opening.Length
-                ? document[(openingIndex + opening.Length)..closingIndex]
-                : document;
+            if (openingIndex >= 0 && closingIndex >= openingIndex + opening.Length)
+                fragment = document[(openingIndex + opening.Length)..closingIndex];
+            else if (openingIndex >= 0 || closingIndex >= 0 || declaredFragment)
+                // Bei einer beschädigten Auswahl niemals umgebenden Text übernehmen.
+                return (null, false, true);
+            else
+                fragment = document;
         }
         // Die Word-Kennung kann außerhalb der Auswahl stehen. Das Fragment
         // selbst bleibt unverändert, auch bei Kontext aus dem HTML-Kopf.
         return fragment.IsEmpty ? default : (fragment.ToArray(), IsWord(document), false);
     }
 
+    // Öffentliche Conversion.Run-Aufrufer können HTML ohne Clipboard-Metadaten
+    // übergeben. CF_HTML selbst verwendet immer die Erkennung am UTF-8-Dokument.
     internal static bool IsWordFile(byte[] bytes)
     {
         if (!bytes.AsSpan().Contains((byte)0))
@@ -110,7 +120,7 @@ internal static partial class ClipboardSource
         return true;
     }
 
-    [GeneratedRegex(@"(?:^|(?<=\r))(StartHTML|EndHTML|StartFragment|EndFragment):[ \t]*(-?[0-9]+)",
+    [GeneratedRegex(@"(?:^|(?<=\r))(StartHTML|EndHTML|StartFragment|EndFragment):[ \t]*([^\r\n]*)",
         RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex OffsetPattern();
 }

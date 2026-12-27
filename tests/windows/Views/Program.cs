@@ -67,9 +67,9 @@ internal static class Program
         switch (name)
         {
             case "preview":
-                return Views.Preview(Markdown, Notes, () => (true, true));
+                return Views.Preview(Markdown, Notes, () => (true, true, false));
             case "preview-dark":
-                var preview = new PreviewView(Markdown, Notes, () => (true, true), dark: true);
+                var preview = new PreviewView(Markdown, Notes, () => (true, true, false), dark: true);
                 preview.ShowDialog();
                 return preview.Action;
             case "settings":
@@ -97,8 +97,9 @@ internal static class Program
             int mode = 1;
             var preview = Background(new PreviewView(Markdown, Notes, () => Volatile.Read(ref mode) switch
             {
-                1 => (true, true),
-                0 => (false, false),
+                2 => (true, false, true),
+                1 => (true, true, false),
+                0 => (false, false, false),
                 _ => throw new InvalidOperationException("Statusfehler im Test"),
             }, dark));
             var accept = Find<Button>(preview, "md-clip-preview-accept");
@@ -115,6 +116,9 @@ internal static class Program
             markdown.Select(0, 0);
             PreviewFrame(preview, "ready-" + suffix, 860, 660);
 
+            Volatile.Write(ref mode, 2);
+            await Until(() => accept.IsEnabled && !undo.IsEnabled && status.Text.Contains("md-clip --undo"),
+                "Beim Vorgängerdienst fehlt der Hinweis zur eigenständigen Rücknahme.");
             Volatile.Write(ref mode, 0);
             await Until(() => !accept.IsEnabled && !undo.IsEnabled, "Ungültige Aktionen wurden nicht gesperrt.");
             var disabled = InvokeProvider(accept);
@@ -152,6 +156,18 @@ internal static class Program
             foreach (var action in new[] { accept, undo, Find<Button>(preview, "md-clip-preview-cancel") })
                 Check(new Rect(narrow).Contains(new Rect(action.TranslatePoint(new Point(), preview), action.RenderSize)),
                     "Aktion auf schmaler Arbeitsfläche abgeschnitten.");
+            ViewNative.FitPreview(preview, new Size(860, 660), new Size(640, 520),
+                new Size(16, 40), new Size(256, 390));
+            var tiny = Capture(preview, "tiny-" + suffix);
+            double previousBottom = 0;
+            foreach (var action in new[] { undo, Find<Button>(preview, "md-clip-preview-cancel"), accept })
+            {
+                var rect = new Rect(action.TranslatePoint(new Point(), preview), action.RenderSize);
+                Check(rect.Left >= 19 && rect.Right <= tiny.Width - 19 && rect.Top >= previousBottom &&
+                    rect.Bottom <= tiny.Height && rect.Height >= 28 && Peer(action).GetName().Length > 0,
+                    "Aktionen bei 256 Punkten nicht vollständig bedienbar: " + rect);
+                previousBottom = rect.Bottom;
+            }
             Volatile.Write(ref mode, -1);
             await Until(() => status.Text.Contains((UiText.German ? "fehlgeschlagen" : "Could not check")), "Statusfehler wurde nicht angezeigt.");
             Check(!accept.IsEnabled && !undo.IsEnabled, "Statusfehler muss Übernehmen und Undo sperren.");
@@ -181,7 +197,7 @@ internal static class Program
 
         foreach (var (action, id) in new[] { (0, "accept"), (4, "cancel"), (5, "undo") })
         {
-            var preview = Background(new PreviewView(Markdown, "Quelle: HTML", () => (true, true)));
+            var preview = Background(new PreviewView(Markdown, "Quelle: HTML", () => (true, true, false)));
             var button = Find<Button>(preview, "md-clip-preview-" + id);
             await Until(() => button.IsEnabled, "Aktion wurde nicht freigegeben: " + id);
             InvokeProvider(button).Invoke();
@@ -191,7 +207,7 @@ internal static class Program
 
         string large = string.Join('\n', Enumerable.Range(0, 18000).Select(index =>
             $"Zeile {index}: langer Inhalt mit Umlauten und Emoji ☀ — Backslash \\# bleibt erhalten.")) + "\nENDMARKER";
-        var largePreview = Background(new PreviewView(large, "Quelle: Klartext\nZielformat: unverändert", () => (true, false)));
+        var largePreview = Background(new PreviewView(large, "Quelle: Klartext\nZielformat: unverändert", () => (true, false, false)));
         var largeBox = Find<TextBox>(largePreview, "md-clip-preview-content");
         AssertDocument(largeBox, large, (UiText.German ? "Markdown-Ergebnis" : "Markdown output"));
         double initial = largeBox.VerticalOffset;
@@ -297,6 +313,8 @@ internal static class Program
 
     private static T Background<T>(T window) where T : Window
     {
+        Check(window.Language.IetfLanguageTag.Equals(UiText.Pick("de-DE", "en-US"), StringComparison.OrdinalIgnoreCase),
+            "Falsche Sprache für Bedienungshilfen: " + window.Title);
         window.ShowActivated = false;
         window.ShowInTaskbar = false;
         window.Show();

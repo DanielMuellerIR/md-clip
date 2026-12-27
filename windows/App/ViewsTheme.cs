@@ -24,7 +24,7 @@ internal sealed class ViewTheme
         window.FontSize = 13;
         window.UseLayoutRounding = true;
         window.SnapsToDevicePixels = true;
-        window.Language = System.Windows.Markup.XmlLanguage.GetLanguage("de-DE");
+        window.Language = System.Windows.Markup.XmlLanguage.GetLanguage(UiText.Pick("de-DE", "en-US"));
         window.SetResourceReference(Control.ForegroundProperty, ViewColor.Text);
         window.SetResourceReference(Control.BackgroundProperty, ViewColor.Window);
         AutomationProperties.SetAutomationId(window, automationId);
@@ -169,7 +169,15 @@ internal static class ViewControls
         border.SetResourceReference(Border.BackgroundProperty, primary ? ViewColor.Accent : ViewColor.Button);
         border.SetResourceReference(Border.BorderBrushProperty, primary ? ViewColor.Accent : ViewColor.Outline);
         border.SetResourceReference(TextElementForeground, primary ? ViewColor.AccentText : ViewColor.ButtonText);
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        // Im Template erbt die Beschriftung auch beim Umbruch die Textfarbe
+        // des Rahmens (Dunkelmodus, primäre und deaktivierte Schaltflächen).
+        var presenter = new FrameworkElementFactory(preview ? typeof(TextBlock) : typeof(ContentPresenter));
+        if (preview)
+        {
+            presenter.SetValue(TextBlock.TextProperty, new TemplateBindingExtension(ContentControl.ContentProperty));
+            presenter.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+            presenter.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Center);
+        }
         presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
         presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         presenter.SetValue(FrameworkElement.MarginProperty, new TemplateBindingExtension(Control.PaddingProperty));
