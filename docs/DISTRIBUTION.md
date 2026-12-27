@@ -19,9 +19,10 @@ ihrer SHA-256-Prüfsummen vor der Verwendung. Die App verwendet die Ressourcen
 unter `Contents/Resources/bin/` und findet darüber auch ihr eingebettetes
 pandoc. Lizenztexte und Quellenhinweise liegen unter
 `Contents/Resources/Licenses/`. Der Build übernimmt die Hinweise aus
-`pandoc-COPYRIGHT.txt` und den vollständigen GPL-Text als `pandoc-COPYING.md`.
-Die Bundle-Prüfung vergleicht den GPL-Text mit der SHA-256-Prüfsumme in
-[`pandoc-pin.sh`](../wrappers/pandoc-pin.sh).
+`pandoc-COPYRIGHT.txt`, den vollständigen GPL-Text als `pandoc-COPYING.md`
+und die MIT-Lizenz von md-clip als `md-clip-LICENSE.txt`. Die Bundle-Prüfung
+gleicht die MIT-Lizenz mit [LICENSE](../LICENSE) und den GPL-Text mit der
+SHA-256-Prüfsumme in [`pandoc-pin.sh`](../wrappers/pandoc-pin.sh) ab.
 [Alle Drittanbieternachweise](THIRD-PARTY-NOTICES.md#deutsch)
 
 ## Kommandozeile aus der App

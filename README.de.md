@@ -16,17 +16,18 @@ Unter macOS und Linux prüft die CLI der Reihe nach `LC_ALL`, `LC_MESSAGES`
 und `LANG`. Für gleichbleibende Meldungen und Tabellenbeschriftungen in
 Skripten vor dem Start `MD_CLIP_LANGUAGE=de` oder `MD_CLIP_LANGUAGE=en` setzen.
 
-## Downloads für 1.12.0
+## Downloads
 
 | System | Installation |
 |---|---|
-| macOS 14 oder neuer, Apple Silicon | [Signiertes und notarisiertes DMG](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0.dmg) |
-| Windows 11, Intel oder AMD | [Setup für x64](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-x64-setup.exe) |
-| Windows 11, ARM-Prozessor | [Setup für ARM64](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-arm64-setup.exe) |
+| macOS 14 oder neuer, Apple Silicon | [Signiertes und notarisiertes DMG 1.12.1](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.1/md-clip-1.12.1.dmg) |
+| Windows 11, Intel oder AMD | [Setup für x64 1.12.0](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-x64-setup.exe) |
+| Windows 11, ARM-Prozessor | [Setup für ARM64 1.12.0](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-arm64-setup.exe) |
 | Linux, X11 oder Wayland | [CLI aus dem Quelltext installieren](#kommandozeile-aus-dem-quelltext-installieren) |
 
-[Versionshinweise](https://github.com/DanielMuellerIR/md-clip/releases/tag/v1.12.0) ·
-[SHA-256-Prüfsummen](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/SHA256SUMS)
+[Versionshinweise](https://github.com/DanielMuellerIR/md-clip/releases) ·
+[SHA-256-Prüfsumme für macOS](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.1/SHA256SUMS) ·
+[SHA-256-Prüfsummen für Windows](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/SHA256SUMS)
 
 **Vor jeder Ersetzung** versucht md-clip, den bisherigen Inhalt zu sichern. Gelingt das nicht vollständig, ersetzt es
 ihn standardmäßig trotzdem. Dabei kann der aktuelle Inhalt der Zwischenablage

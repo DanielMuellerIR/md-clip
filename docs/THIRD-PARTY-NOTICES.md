@@ -2,7 +2,9 @@
 
 [Deutsch](#deutsch)
 
-md-clip itself uses the [MIT license](../LICENSE). These notices describe
+The [MIT license](../LICENSE) for md-clip is included as
+`Contents/Resources/Licenses/md-clip-LICENSE.txt` on macOS and
+`Licenses/md-clip-LICENSE.txt` on Windows. These notices describe
 components included by the macOS and Windows packaging scripts. The CLI
 installed from source on macOS or Linux uses tools installed on the system.
 
@@ -29,8 +31,10 @@ available directly. Run `md-clip --version` to see which version it uses.
 
 ## Deutsch
 
-md-clip selbst steht unter der [MIT-Lizenz](../LICENSE). Die folgende Tabelle
-führt Komponenten auf, die die Paketskripte für macOS und Windows mitliefern.
+Die [MIT-Lizenz](../LICENSE) von md-clip liegt unter macOS in
+`Contents/Resources/Licenses/md-clip-LICENSE.txt` und unter Windows in
+`Licenses/md-clip-LICENSE.txt`. Die folgende Tabelle führt Komponenten auf,
+die die Paketskripte für macOS und Windows mitliefern.
 Die unter macOS oder Linux aus dem Quelltext installierte CLI verwendet die
 auf dem System installierten Werkzeuge.
 
