@@ -112,9 +112,7 @@ trap 'cleanup_build_stages; exit 143' TERM
 
 # fetch_verified: Archiv aus dem Cache nehmen oder laden — in beiden Fällen erst
 # nach bestandener SHA-256-Prüfung. `download_verified` prüft den Cache selbst;
-# hier steht nur noch, welcher Weg gegangen wurde. Eine Funktion, weil pandoc,
-# Sparkle und der pandoc-COPYRIGHT-Text sonst dreimal dieselbe if/else-Kette
-# hätten — und ein vergessenes `|| exit 1` einen unverifizierten Build ergäbe.
+# hier verwenden wir für Programme und Lizenzdateien denselben Prüfweg.
 fetch_verified() {
   local label="$1"
   local url="$2"
@@ -310,6 +308,7 @@ PLIST
 
 echo "==> Lade pandoc-Lizenz und COPYRIGHT-Hinweis"
 LIC_DIR="$APP_BUNDLE/Contents/Resources/Licenses"
+cp "$PROJECT_ROOT/LICENSE" "$LIC_DIR/md-clip-LICENSE.txt"
 
 # COPYRIGHT wird wie das Binary gepinnt und im Cache verifiziert. Ein
 # Offline-Build darf niemals still ein leeres Lizenzdokument ausliefern.
@@ -322,6 +321,14 @@ fetch_verified "pandoc-COPYRIGHT" \
 test -s "$PANDOC_COPYRIGHT_CACHE"
 cp "$PANDOC_COPYRIGHT_CACHE" "$LIC_DIR/pandoc-COPYRIGHT.txt"
 
+# COPYRIGHT verweist für den Wortlaut der GPL auf eine separate Datei.
+PANDOC_COPYING_CACHE="$CACHE_DIR/pandoc-${PANDOC_VERSION}-COPYING.md"
+fetch_verified "pandoc-COPYING" \
+  "https://raw.githubusercontent.com/jgm/pandoc/${PANDOC_VERSION}/COPYING.md" \
+  "$PANDOC_COPYING_SHA256" \
+  "$PANDOC_COPYING_CACHE"
+cp "$PANDOC_COPYING_CACHE" "$LIC_DIR/pandoc-COPYING.md"
+
 # Sparkles Lizenz (MIT) gehört wie die pandoc-Lizenz in die verteilte App,
 # nicht nur ins Build-Verzeichnis. Sie kommt aus demselben verifizierten
 # Archiv wie das Framework (Schritt 3).
@@ -329,7 +336,9 @@ cp "$SPARKLE_STAGE/LICENSE" "$LIC_DIR/Sparkle-LICENSE.txt"
 
 cat > "$LIC_DIR/README.txt" <<NOTE
 md-clip includes an unmodified pandoc binary (version ${PANDOC_VERSION})
-under the GNU General Public License (GPL). See pandoc-COPYRIGHT.txt.
+under the GNU General Public License, version 2 or later.
+See pandoc-COPYING.md for the GPL and pandoc-COPYRIGHT.txt for the
+copyright notices and exceptions.
 Source code: https://github.com/jgm/pandoc/tree/${PANDOC_VERSION}
 
 Written offer (GPL): The complete source code for this version of pandoc
@@ -345,9 +354,9 @@ distributed together as an aggregate.
 
 ---
 
-md-clip enthält ein unverändert weiterverteiltes pandoc-Binary
-(Version ${PANDOC_VERSION}), veröffentlicht unter der GNU General
-Public License (GPL). Der vollständige Lizenztext steht in
+md-clip enthält pandoc ${PANDOC_VERSION} unverändert unter der GNU General
+Public License, Version 2 oder neuer. Der vollständige Lizenztext steht
+in pandoc-COPYING.md, die Urheberrechtshinweise und Ausnahmen stehen in
 pandoc-COPYRIGHT.txt.
 
 Pandoc-Quellcode: https://github.com/jgm/pandoc/tree/${PANDOC_VERSION}

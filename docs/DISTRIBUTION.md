@@ -17,7 +17,12 @@ Der App-Build benötigt die Xcode Command Line Tools mit Swift 6 und für den er
 Internetzugriff. Er prüft die gepinnten Archive von pandoc und Sparkle anhand
 ihrer SHA-256-Prüfsummen vor der Verwendung. Die App verwendet die Ressourcen
 unter `Contents/Resources/bin/` und findet darüber auch ihr eingebettetes
-pandoc. Die Lizenztexte liegen unter `Contents/Resources/Licenses/`.
+pandoc. Lizenztexte und Quellenhinweise liegen unter
+`Contents/Resources/Licenses/`. Der Build übernimmt die Hinweise aus
+`pandoc-COPYRIGHT.txt` und den vollständigen GPL-Text als `pandoc-COPYING.md`.
+Die Bundle-Prüfung vergleicht den GPL-Text mit der SHA-256-Prüfsumme in
+[`pandoc-pin.sh`](../wrappers/pandoc-pin.sh).
+[Alle Drittanbieternachweise](THIRD-PARTY-NOTICES.md#deutsch)
 
 ## Kommandozeile aus der App
 
@@ -76,6 +81,7 @@ Beim Aufräumen löst er nur das Gerät, das diesem Mountpoint zugeordnet wurde.
    Tickets und Gatekeeper prüfen. Bei Änderungen am Launcher oder an der
    Vorschau auch die notarisiert installierte App in einer grafischen
    macOS-Sitzung starten und Bedienung, Fokus sowie Undo prüfen.
-4. Das stabile Release enthält genau ein DMG. Tag, App-Version und
-   DMG-Dateiname müssen übereinstimmen. Anschließend den Feed und die
+4. Das stabile Release enthält ein macOS-DMG. Das Release kann zusätzlich
+   Windows-Installer und eine Prüfsummendatei enthalten. Tag, App-Version
+   und DMG-Dateiname müssen übereinstimmen. Anschließend den Feed und die
    Aktualisierung aus einer älteren App prüfen. [Sparkle-Ablauf](SPARKLE-RELEASE.md)

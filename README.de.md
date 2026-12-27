@@ -2,7 +2,8 @@
 
 **🌐 Sprache / Language:** [English](README.md) · [Deutsch](README.de.md)
 
-md-clip wandelt formatierten Text aus der Zwischenablage, aus Dateien oder von stdin in Markdown um.
+md-clip wandelt formatierten Text aus der Zwischenablage, aus Dateien oder
+von der Standardeingabe (stdin) in Markdown um.
 
 Kopiere zum Beispiel einen Absatz aus dem Browser oder aus Word und starte
 md-clip. Beim Einfügen erhältst du Markdown mit Überschriften, Links und
@@ -98,7 +99,7 @@ Erfolgsmeldung verwendet `notify-send`.
 | Fedora | `sudo dnf install pandoc perl python3 xclip wl-clipboard libX11 libXfixes` |
 | Arch | `sudo pacman -S pandoc perl python xclip wl-clipboard libx11 libxfixes` |
 
-Nur die Pakete für die eigene Sitzung sind erforderlich. Ubuntu 22.04 braucht
+Für die Zwischenablage sind die Pakete der eigenen Sitzung erforderlich. Ubuntu 22.04 braucht
 eine neuere pandoc-Version mit RTF-Reader. [Offizielle pandoc-Downloads](https://github.com/jgm/pandoc/releases)
 
 Anschließend `./install.sh` ausführen. Linux verlinkt den Befehl in
@@ -148,8 +149,10 @@ Zwischenablage unverändert.
 In der Mac-Vorschau öffnet ⌘, die Einstellungen. Bei `ask` bricht die CLI
 ohne interaktives Terminal bei fehlender Sicherung mit Exit 4 ab. Leere oder
 fehlgeschlagene Konvertierungen und eine neue Kopie verhindern in jedem Modus
-das Ersetzen. Die Terminal-Vorschau übernimmt nach Eingabe von `ja` (englisch `yes`). [Undo-Vertrag und
-Plattformgrenzen](docs/CLIPBOARD-UNDO.md)
+das Ersetzen. Die Terminalvorschau übernimmt nach Eingabe von `ja`
+(englisch `yes`). Ist keine Sicherung verfügbar, nimmt die Rückfrage im
+Terminal `einmal` oder `immer` an (englisch `once` oder `always`).
+[Rücknahme und Plattformgrenzen](docs/CLIPBOARD-UNDO.md)
 
 ## Dateien und stdin
 
@@ -213,7 +216,7 @@ Kurzbefehls lässt sich eine Tastenkombination hinzufügen. Falls macOS die
 Ausführung blockiert, in den Kurzbefehle-Einstellungen Skriptaktionen zulassen.
 
 Die App kann das vorbereitete Markdown vor der Übernahme in einem eigenen
-Fenster zeigen. Beide Aufrufe funktionieren auch ohne eingerichteten CLI-Link:
+Fenster zeigen. Die folgenden Aufrufe funktionieren auch ohne eingerichteten CLI-Link.
 
 ```bash
 open -n -a "md-clip" --args --preview   # ab App-Version 1.10.0
@@ -249,18 +252,20 @@ Clipboard-Inhalte abzurufen. [Diagnosefelder](docs/DIAGNOSTICS.md) ·
 [macOS-App bauen und veröffentlichen](docs/DISTRIBUTION.md) ·
 [Sparkle-Updates](docs/SPARKLE-RELEASE.md) · [Versionshistorie](CHANGELOG.md)
 
-## pandoc und Lizenz
+## Umgang mit Daten
 
-md-clip steht unter der [MIT-Lizenz](LICENSE). Die Konvertierung übernimmt
-[pandoc](https://pandoc.org) von John MacFarlane, das md-clip als externes
-Programm aufruft. Die App-Pakete enthalten unveränderte pandoc-Binärdateien unter GPL
-Version 2 oder neuer. Der Lizenztext und der Quellverweis liegen im App-Bundle
-unter `Contents/Resources/Licenses/`. Unter Windows enthält der Ordner
-`Licenses` auch die Lizenztexte zu Strawberry Perl. Die .NET-Lizenzhinweise
-liegen neben den Programmdateien.
+Die Konvertierung läuft lokal und kann Arbeitsdateien im temporären
+Systemordner anlegen. Der Helfer für die Rücknahme hält die
+Zwischenablagesicherung im Arbeitsspeicher und verwirft sie bei Ablauf.
+Unter macOS ruft Sparkle eine Updatequelle auf GitHub Pages ab. Die
+Windows-Pakete für 1.12.0 enthalten keine Updatequelle.
+[Zwischenablagesicherung](docs/CLIPBOARD-UNDO.md) ·
+[macOS-Updatekonfiguration](docs/SPARKLE-RELEASE.md)
 
-Der vollständige Quellcode der mitgelieferten pandoc-Version ist mindestens drei
-Jahre auf Anfrage über das [Projekt auf GitHub](https://github.com/DanielMuellerIR/md-clip)
-erhältlich. Er steht auch unter dem jeweiligen Versions-Tag im
-[pandoc-Repository](https://github.com/jgm/pandoc). Die mitgelieferte Version zeigt
-`md-clip --version`.
+## Lizenz
+
+md-clip steht unter der [MIT-Lizenz](LICENSE). Die Apps rufen pandoc als
+separates Programm auf und liefern Drittsoftware mit. Die
+[Drittanbieternachweise](docs/THIRD-PARTY-NOTICES.md#deutsch) nennen die
+Komponenten, ihre Lizenzdateien im Paket und die Bezugsquelle für den
+pandoc-Quellcode.

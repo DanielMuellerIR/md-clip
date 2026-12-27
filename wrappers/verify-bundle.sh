@@ -13,6 +13,10 @@ source "$SCRIPT_DIR/verify-bundle-trust.sh"
 source "$SCRIPT_DIR/version.sh"
 # shellcheck source=stage-runtime.sh
 source "$SCRIPT_DIR/stage-runtime.sh"
+# shellcheck source=verified-cache.sh
+source "$SCRIPT_DIR/verified-cache.sh"
+# shellcheck source=pandoc-pin.sh
+source "$SCRIPT_DIR/pandoc-pin.sh"
 
 if [ "$#" -lt 1 ]; then
   echo "Aufruf: verify-bundle.sh <App-Bundle> [--signed] [--team-id TEAM_ID]" >&2
@@ -85,12 +89,19 @@ for resource in "${MD_CLIP_RUNTIME_RESOURCES[@]}"; do
     exit 66
   }
 done
-for license in pandoc-COPYRIGHT.txt Sparkle-LICENSE.txt README.txt; do
+for license in pandoc-COPYRIGHT.txt pandoc-COPYING.md Sparkle-LICENSE.txt README.txt; do
   [ -s "$APP/Contents/Resources/Licenses/$license" ] || {
     echo "Lizenzdatei fehlt im Bundle: $license" >&2
     exit 66
   }
 done
+
+PROJECT_LICENSE="$APP/Contents/Resources/Licenses/md-clip-LICENSE.txt"
+if [ -L "$PROJECT_LICENSE" ] || [ ! -s "$PROJECT_LICENSE" ] \
+  || ! cmp -s "$SCRIPT_DIR/../LICENSE" "$PROJECT_LICENSE"; then
+  echo "Projektlizenz fehlt oder weicht ab: md-clip-LICENSE.txt" >&2
+  exit 66
+fi
 
 # Ohne das Framework startet der Updater nicht, und ohne Sparkles
 # Updater-Programme bliebe eine Aktualisierung beim Austausch der App stehen.
@@ -110,6 +121,13 @@ if [ -e "$SPARKLE_FRAMEWORK/Versions/B/XPCServices" ] \
    || [ -e "$SPARKLE_FRAMEWORK/XPCServices" ] \
    || [ -L "$SPARKLE_FRAMEWORK/XPCServices" ]; then
   echo "Sparkles XPC-Dienste sind noch im Bundle." >&2
+  exit 65
+fi
+
+# Auch beim Prüfen eines fertigen Bundles muss der GPL-Text unverändert sein.
+COPYING="$APP/Contents/Resources/Licenses/pandoc-COPYING.md"
+if [ -L "$COPYING" ] || ! sha256_matches "$COPYING" "$PANDOC_COPYING_SHA256"; then
+  echo "Ungültiger Lizenztext im Bundle: pandoc-COPYING.md" >&2
   exit 65
 fi
 
