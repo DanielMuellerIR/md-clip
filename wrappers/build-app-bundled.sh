@@ -349,8 +349,8 @@ md-clip includes the Sparkle update framework (version ${SPARKLE_VERSION},
 MIT license, see Sparkle-LICENSE.txt).
 Source code: https://github.com/sparkle-project/Sparkle
 
-md-clip itself uses the MIT license. The MIT and GPL components are
-distributed together as an aggregate.
+md-clip itself uses the MIT license, see md-clip-LICENSE.txt.
+The MIT and GPL components are distributed together as an aggregate.
 
 ---
 
@@ -369,8 +369,8 @@ Außerdem enthält md-clip das Update-Framework Sparkle
 (Version ${SPARKLE_VERSION}, MIT-Lizenz, siehe Sparkle-LICENSE.txt).
 Sparkle-Quellcode: https://github.com/sparkle-project/Sparkle
 
-md-clip selbst steht unter der MIT-Lizenz. MIT- und GPL-Komponenten
-werden hier als Aggregation distribuiert — nicht als abgeleitetes Werk.
+md-clip selbst steht unter der MIT-Lizenz, siehe md-clip-LICENSE.txt.
+Die MIT- und GPL-Komponenten werden gemeinsam als Sammlung verbreitet.
 NOTE
 
 # ---------- Fertig ----------

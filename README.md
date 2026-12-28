@@ -16,17 +16,18 @@ and Linux, the CLI checks `LC_ALL`, `LC_MESSAGES`, then `LANG`. To keep
 messages and generated table labels consistent across systems, set
 `MD_CLIP_LANGUAGE=en` or `MD_CLIP_LANGUAGE=de` before starting md-clip.
 
-## Downloads for 1.12.0
+## Downloads
 
 | System | Installation |
 |---|---|
-| macOS 14 or later, Apple silicon | [Signed and notarized DMG](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0.dmg) |
-| Windows 11, Intel or AMD | [x64 installer](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-x64-setup.exe) |
-| Windows 11, Arm processor | [ARM64 installer](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-arm64-setup.exe) |
+| macOS 14 or later, Apple silicon | [Signed and notarized DMG 1.12.1](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.1/md-clip-1.12.1.dmg) |
+| Windows 11, Intel or AMD | [x64 installer 1.12.0](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-x64-setup.exe) |
+| Windows 11, Arm processor | [ARM64 installer 1.12.0](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/md-clip-1.12.0-windows-arm64-setup.exe) |
 | Linux, X11 or Wayland | [Install the CLI from source](#install-the-cli-from-source) |
 
-[Release notes](https://github.com/DanielMuellerIR/md-clip/releases/tag/v1.12.0) ·
-[SHA-256 checksums](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/SHA256SUMS)
+[Release notes](https://github.com/DanielMuellerIR/md-clip/releases) ·
+[SHA-256 checksum for macOS](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.1/SHA256SUMS) ·
+[SHA-256 checksums for Windows](https://github.com/DanielMuellerIR/md-clip/releases/download/v1.12.0/SHA256SUMS)
 
 **Before each replacement** md-clip tries to save the current clipboard.
 By default, it proceeds even if it cannot save every format. You may lose

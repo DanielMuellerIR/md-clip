@@ -7,6 +7,13 @@
   App, CLI und Bibliothek sowie keine separaten Perl-Handbuchseiten mehr.
   Ein Upgrade entfernt auch unveränderte Handbuchseiten früherer Pakete.
 
+## 1.12.1 — 2026-12-28
+
+- Das macOS-Paket enthält den vollständigen GPL-Text für pandoc, dessen
+  Urheberrechtshinweise und die MIT-Lizenz von md-clip unter
+  `Contents/Resources/Licenses/`.
+- Die Windows-Installer sind weiterhin als Version 1.12.0 verfügbar.
+
 ## 1.12.0 — 2026-12-26
 
 - App, Kommandozeile und Tabellenbeschriftungen verwenden bei deutscher
