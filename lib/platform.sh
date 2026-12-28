@@ -59,6 +59,7 @@ linux_clip_read() {
       # Auch bei Abbruch räumt die CLI das Arbeitsverzeichnis auf.
       # iconv kann vor einem Fehler bereits einen Teil ausgegeben haben.
       to_utf8 "$tmp" > "$tmp.utf8" || { failed=2; continue; }
+      [ -s "$tmp.utf8" ] || continue
       cat "$tmp.utf8" || return 2
       rm -f "$tmp" "$tmp.utf8"
       return 0

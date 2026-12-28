@@ -1135,6 +1135,13 @@ class LinuxClipboardCases(ClipboardCases):
         self.env.update(PARTIAL_RTF="1")
         (self.base / "plain").write_bytes(b"plain")
         self.run_cli(["--strict"], rc=3)
+        (self.base / "rtf").write_bytes(b"\xef\xbb\xbf")
+        self.run_cli(["--strict"], rc=3)
+        (self.base / "html").write_bytes(b"<p>first</p>")
+        result = self.run_cli(["--strict"])
+        self.assertEqual(result.stdout, b"first\n")
+        self.assertNotIn(b"R\xc3\xbcckfall", result.stderr)
+        (self.base / "html").unlink()
         (self.base / "rtf").write_bytes(br"{\rtf1\ansi complete}")
         self.assertEqual(self.run_cli(["--strict"]).stdout, b"complete\n")
 

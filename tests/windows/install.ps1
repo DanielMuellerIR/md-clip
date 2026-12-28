@@ -136,7 +136,11 @@ try {
 
     $shell = New-Object -ComObject WScript.Shell
     try {
-        foreach ($link in (Get-ChildItem -LiteralPath $shortcuts -Filter '*.lnk' -File)) {
+        $links = @(Get-ChildItem -LiteralPath $shortcuts -Filter '*.lnk' -File)
+        foreach ($label in 'Konvertieren', 'Vorschau', "R$([char]0xfc)ckg$([char]0xe4)ngig", 'Einstellungen') {
+            Assert-Check ($links.BaseName -ccontains "md-clip $([char]0x2013) $label") "Deutscher Link fehlt: $label"
+        }
+        foreach ($link in $links) {
             $shortcut = $shell.CreateShortcut($link.FullName)
             try {
                 Assert-Check ($shortcut.TargetPath -eq $app) "Falsches Startmenueziel: $($link.Name)"
@@ -179,10 +183,11 @@ try {
     else {
         # Auch eine defekte Installation ohne aktiven Dienst ist reparierbar.
         $core = Join-Path $installDir 'MdClip.Core.dll'
-        Remove-Item -LiteralPath $core
+        Remove-Item -LiteralPath $core, $cli
         Invoke-SetupProcess $setup.FullName ($silent + @('/LANG=english', '/TASKS=addtopath', '/NOCLOSEAPPLICATIONS')) `
             (Join-Path $scratch 'repair.log')
         Assert-Check (Test-Path -LiteralPath $core -PathType Leaf) 'Reparatur fehlgeschlagen.'
+        Assert-Check (Test-Path -LiteralPath $cli -PathType Leaf) 'CLI wurde nicht repariert.'
         $links = @(Get-ChildItem -LiteralPath $shortcuts -Filter '*.lnk' -File)
         Assert-Check ($links.Count -eq 4) 'Sprachwechsel hat alte Verknuepfungen hinterlassen.'
         foreach ($label in 'Convert', 'Preview', 'Undo', 'Settings') {

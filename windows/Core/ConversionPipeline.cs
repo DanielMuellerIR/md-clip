@@ -200,6 +200,10 @@ internal static class ConversionPipeline
 
         using var job = CreateJobObjectW(0, null);
         if (job.IsInvalid) throw new Win32Exception();
+        // Auch bei Strg+C oder abruptem Ende schließt Windows das letzte Job-Handle.
+        var limits = new ExtendedLimitInformation { LimitFlags = 0x2000 }; // KILL_ON_JOB_CLOSE
+        if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf<ExtendedLimitInformation>()))
+            throw new Win32Exception();
         using var stdin = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
         using var stdout = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
         using var stderr = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
@@ -247,6 +251,24 @@ internal static class ConversionPipeline
             return false;
         }
     }
+
+    // JOBOBJECT_EXTENDED_LIMIT_INFORMATION, mit plattformbreiten SIZE_T-Feldern.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ExtendedLimitInformation
+    {
+        public long ProcessTime, JobTime;
+        public uint LimitFlags;
+        public nuint MinimumWorkingSet, MaximumWorkingSet;
+        public uint ActiveProcesses;
+        public nuint Affinity;
+        public uint PriorityClass, SchedulingClass;
+        public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
+        public nuint ProcessMemory, JobMemory, PeakProcessMemory, PeakJobMemory;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetInformationJobObject(SafeFileHandle job, int informationClass,
+        ref ExtendedLimitInformation limits, int size);
 
     [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateJobObjectW(nint attributes, string? name);

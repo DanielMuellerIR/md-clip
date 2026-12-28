@@ -302,6 +302,10 @@ public static class ClipboardService
                     ? "Es gibt keine gültige Ersetzung zum Rückgängigmachen."
                     : "Die Vorbereitung der Zwischenablage ist nicht mehr gültig.");
             }
+            // Die Sitzung kann zwischen der Setup-Prüfung und Connect zu
+            // einer portablen Kopie gewechselt haben. Nie deren Undo löschen.
+            if (command == ClipboardCommand.StopForSetup && !OwnHelper(pipe))
+                throw Unavailable();
             var wire = new ClipboardWire(pipe, deadline.Token);
             wire.WriteInt(ClipboardWire.Version);
             wire.WriteInt((int)command);
@@ -396,6 +400,16 @@ public static class ClipboardService
         using var identity = WindowsIdentity.GetCurrent();
         var sid = identity.User?.Value ?? throw Unavailable();
         return $"md-clip-clipboard-v{ClipboardWire.Version}-{sid}-{Session.Value}";
+    }
+
+    internal static bool OwnHelper(NamedPipeClientStream pipe)
+    {
+        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var pid)) return false;
+        using var process = OpenProcessForQuery(0x1000, false, pid);
+        var path = new StringBuilder(32768);
+        int size = path.Capacity;
+        return !process.IsInvalid && QueryFullProcessImageNameW(process, 0, path, ref size) &&
+            string.Equals(path.ToString(), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsSameUser(uint pid)
@@ -544,6 +558,8 @@ public static class ClipboardService
     [DllImport("kernel32.dll")] private static extern bool GetNamedPipeServerSessionId(SafePipeHandle pipe, out uint session);
     [DllImport("kernel32.dll")] private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint pid);
     [DllImport("kernel32.dll")] private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint pid);
+    [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, StringBuilder path, ref int size);
     [DllImport("kernel32.dll", EntryPoint = "OpenProcess")]
     private static extern SafeProcessHandle OpenProcessForQuery(uint access, bool inheritHandle, uint pid);
     [DllImport("kernel32.dll")] private static extern SafeWaitHandle OpenProcess(uint access, bool inheritHandle, uint pid);

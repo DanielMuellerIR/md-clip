@@ -1,6 +1,12 @@
 # Changelog
 
-## In Arbeit
+## 1.12.2 — 2026-12-28
+
+- Unter Linux bleibt ein Lesefehler auch bei leerem zweitem RTF-Format
+  sichtbar. Die Rückfallmeldung folgt der tatsächlichen Quellenauswahl.
+- Unter Windows schützen Updates die Sicherung einer portablen Kopie.
+  Die Konvertierung verwirft ungültige Auswahlgrenzen, meldet Zeitlimits
+  und beendet Hilfsprozesse auch bei Abbruch der CLI.
 
 - Unter Windows verwendet die Oberfläche Geist, der Markdown-Quelltext
   in der Vorschau Geist Mono. Das Paket enthält keine PDB-Dateien der

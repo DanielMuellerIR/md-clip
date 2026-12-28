@@ -15,6 +15,7 @@ internal static class Contracts
         Reject(() => Conversion.Run(invalid.Html, null, invalid.Plain, "auto", "gfm", "keep", "reject",
             true, false, _ => { }, invalid.WordHtml, invalid.InvalidHtml));
         foreach (var header in new[] { "StartFragment:999999\r\nEndFragment:999999\r\n",
+            "StartFragment:+0000000055\r\nEndFragment:+0000000058\r\n",
             "StartFragment:abc\r\n", "StartFragment:0\r\nEndFragment:7\r\n", "StartFragment:3\r\nEndFragment:1\r\n" })
         {
             var broken = Html(header + "<p>Kontext</p>");
@@ -65,6 +66,21 @@ internal static class Contracts
                 if (result.Success || !result.TimedOut || watch.Elapsed.TotalSeconds > 6)
                     throw new Exception("Prozessfrist nicht eingehalten: " + mode);
             }
+            VerifyExit(pidFile);
+            File.Delete(pidFile);
+            using var aborted = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) {
+                UseShellExecute = false, ArgumentList = { "--abrupt", pidFile }
+            })!;
+            if (!aborted.WaitForExit(8000) || aborted.ExitCode != 0) throw new Exception("Abbruchprobe fehlgeschlagen.");
+            VerifyExit(pidFile);
+            CheckPortableHelper(work.FullName);
+        }
+        finally { work.Delete(true); }
+        Console.WriteLine("OK: Strict, Word-Kontext, UTF-16-Grenze, Dienstpfade und Prozessabbruch.");
+        return 0;
+
+        static void VerifyExit(string pidFile)
+        {
             int pid = int.Parse(File.ReadAllText(pidFile));
             try
             {
@@ -73,9 +89,26 @@ internal static class Contracts
             }
             catch (ArgumentException) { } // Windows hat den Prozess schon freigegeben.
         }
-        finally { work.Delete(true); }
-        Console.WriteLine("OK: Strict, Word-Kontext, UTF-16-Grenze und blockierte Prozesskanäle.");
-        return 0;
+    }
+
+    private static void CheckPortableHelper(string folder)
+    {
+        foreach (var file in Directory.GetFiles(AppContext.BaseDirectory))
+            File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+        string name = "md-clip-portable-" + Guid.NewGuid().ToString("N");
+        using var helper = Process.Start(new ProcessStartInfo(Path.Combine(folder, Path.GetFileName(Environment.ProcessPath!))) {
+            UseShellExecute = false, ArgumentList = { "--pipe", name }
+        })!;
+        try
+        {
+            using (var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut))
+            {
+                pipe.Connect(5000);
+                if (ClipboardService.OwnHelper(pipe)) throw new Exception("Portable Kopie als eigener Dienst erkannt.");
+            }
+            if (!helper.WaitForExit(3000) || helper.ExitCode != 0) throw new Exception("Fremde Pipe beschrieben.");
+        }
+        finally { if (!helper.HasExited) { helper.Kill(); helper.WaitForExit(); } }
     }
 
     private static void CheckBusyService()
@@ -95,7 +128,7 @@ internal static class Contracts
         server.Disconnect();
         server.WaitForConnectionAsync(lifetime.Token).GetAwaiter().GetResult();
         using var client = second.GetAwaiter().GetResult();
-        if (client?.IsConnected != true) throw new Exception("Belegter Dienst als fehlend behandelt.");
+        if (client?.IsConnected != true || !ClipboardService.OwnHelper(client)) throw new Exception("Belegter Dienst als fehlend behandelt.");
     }
 
     private static void Reject(Action operation)

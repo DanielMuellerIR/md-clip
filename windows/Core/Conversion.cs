@@ -16,6 +16,7 @@ public static class Conversion
             Verbose(UiText.Pick("Microsoft Word: Reihenfolge RTF → HTML → Klartext", "Microsoft Word: trying RTF → HTML → plain text"));
         }
 
+        string? timeout = null;
         bool hadSource = false;
         bool failedRich = false;
         foreach (string source in order)
@@ -75,12 +76,14 @@ public static class Conversion
                 string detail = attempt.Diagnostic.Length > 0 ? $"\n{attempt.Diagnostic}" : "";
                 throw new ClipException(attempt.ExitCode, (UiText.German ? $"Konvertierung von {source} fehlgeschlagen.{detail}" : $"Conversion from {source} failed.{detail}"));
             }
+            if (attempt.TimedOut) timeout = attempt.Diagnostic;
             failedRich = true;
             Note((UiText.German ? $"md-clip: {Label(source)} übersprungen: {failure}." : $"md-clip: Skipped {Label(source)}: {failure}."));
             Verbose((UiText.German ? $"Quelle {source} nicht konvertierbar (Exit {attempt.ExitCode}); nächste Quelle" : $"Could not convert {source} (exit {attempt.ExitCode}). Trying the next source."));
             if (!attempt.TimedOut)
                 LogToolDiagnostic(attempt.Diagnostic);
         }
+        if (timeout != null) throw new ClipException(3, timeout);
         throw new ClipException(hadSource ? 3 : 1, UiText.Pick("Keine Quelle liefert Inhalt; Clipboard bleibt unverändert.", "No source provided content. The clipboard is unchanged."));
 
         void Note(string message)

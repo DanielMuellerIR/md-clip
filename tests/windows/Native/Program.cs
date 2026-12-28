@@ -23,6 +23,18 @@ internal sealed class Provider : NativeWindow
     public static int Main(string[] args)
     {
         if (args is ["--contracts"]) return Contracts.Run();
+        if (args is ["--pipe", var name])
+        {
+            using var server = new System.IO.Pipes.NamedPipeServerStream(name);
+            server.WaitForConnection();
+            return server.ReadByte() == -1 ? 0 : 1;
+        }
+        if (args is ["--abrupt", var marker])
+        {
+            _ = ConversionPipeline.RunProcess(Environment.ProcessPath!, [], ["--keep-pipe", marker],
+                AppContext.BaseDirectory, new Dictionary<string, string>(), false, TimeSpan.FromSeconds(30));
+            Environment.Exit(SpinWait.SpinUntil(() => File.Exists(marker) && new FileInfo(marker).Length > 0, 5000) ? 0 : 1);
+        }
         if (args is ["--echo", var value])
         {
             if (value != Environment.GetEnvironmentVariable("MD_CLIP_TEST_ARGUMENT")) return 2;

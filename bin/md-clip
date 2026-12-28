@@ -56,7 +56,7 @@ fi
 
 # ---------- Konstanten ----------
 
-VERSION="1.12.1"
+VERSION="1.12.2"
 
 # Pfade berechnen, damit das Skript egal von wo aus aufgerufen werden kann.
 # BASH_SOURCE[0] ist der Pfad zu DIESEM Skript (auch via Symlink).
@@ -669,15 +669,15 @@ read_auto_rich() {
   status=$?
   # Exit 2 belegt unlesbare Daten auch vor der ersten UTF-8-Ausgabe.
   if [ -s "$dest" ] || [ "$status" -eq 2 ]; then
-    FAILED_RICH=1
-    HAD_SOURCE=1
-    conversion_note "$(msgf "md-clip: %s konnte nicht vollständig gelesen werden." "md-clip: Could not read all %s data." "$(source_label "$1")")"
+    # Erst in der endgültigen Reihenfolge als fehlgeschlagen werten.
+    READ_ERRORS="$READ_ERRORS$1 "
   fi
   rm -f "$dest"
 }
 
 HAD_SOURCE=0
 FAILED_RICH=0
+READ_ERRORS=" "
 ORDER=("$FROM")
 if [ "$FROM" = auto ]; then
   read_auto_rich html
@@ -727,7 +727,14 @@ convert_source() {
 REPORT_FAILED=0
 for source_kind in "${ORDER[@]}"; do
   if [ ! -s "$WORK_DIR/$source_kind" ]; then
-    [ "$FROM" = auto ] && continue
+    if [ "$FROM" = auto ]; then
+      if [[ "$READ_ERRORS" == *" $source_kind "* ]]; then
+        FAILED_RICH=1
+        HAD_SOURCE=1
+        conversion_note "$(msgf "md-clip: %s konnte nicht vollständig gelesen werden." "md-clip: Could not read all %s data." "$(source_label "$source_kind")")"
+      fi
+      continue
+    fi
     die 1 "$(msg "Quelle $source_kind ist leer." "The $source_kind source is empty.")"
   fi
   HAD_SOURCE=1

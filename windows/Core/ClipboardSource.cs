@@ -50,7 +50,7 @@ internal static partial class ClipboardSource
         {
             fieldsEnd = match.Index + match.Length;
             declaredFragment |= match.Groups[1].Value.EndsWith("Fragment", StringComparison.OrdinalIgnoreCase);
-            if (int.TryParse(match.Groups[2].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var offset))
+            if (int.TryParse(match.Groups[2].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var offset))
                 offsets.TryAdd(match.Groups[1].Value, offset);
         }
 

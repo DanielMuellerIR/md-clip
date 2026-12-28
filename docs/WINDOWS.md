@@ -74,6 +74,11 @@ Verzeichnisse `build/windows/win-x64` und `build/windows/win-arm64` enthalten
 die direkt ausführbaren Ausgaben. Für eine Prüfung ohne Setup-Compiler
 `-SkipInstaller` angeben. Auf ARM64 sind die .NET-Programme nativ. Pandoc
 und Strawberry Perl verwenden die x64-Emulation von Windows 11.
+Vor einem Update oder der Deinstallation alle Vorschauen schließen. Läuft
+der Dienst einer portablen Kopie, wartet man bis zum Ablauf ihrer Sicherung
+(bis zu zehn Minuten) und startet das Setup erneut. Die Sicherung gehört zur
+laufenden Sitzung und bleibt beim abgelehnten Versuch erhalten.
+
 Die WPF-Oberfläche verwendet Geist. Der Markdown-Quelltext in der Vorschau
 verwendet Geist Mono. Die Schriften werden in die App eingebettet und unter
 `Licenses/Geist-OFL.txt` und `Licenses/Geist-SOURCE.json` dokumentiert.

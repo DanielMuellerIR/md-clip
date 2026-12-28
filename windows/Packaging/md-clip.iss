@@ -59,7 +59,7 @@ english.Convert=Convert
 english.Preview=Preview
 english.Undo=Undo
 english.Settings=Settings
-english.ClosePreviews=Close any open md-clip previews and try again.
+english.ClosePreviews=Close all md-clip previews. If a portable copy has an active backup, wait for it to expire and try again.
 
 german.AddToPath=md-clip zum Benutzer-PATH hinzufügen
 german.PathError=Der Benutzer-PATH konnte nicht aktualisiert werden. Details stehen im Installationsprotokoll.
@@ -67,7 +67,7 @@ german.Convert=Konvertieren
 german.Preview=Vorschau
 german.Undo=Rückgängig
 german.Settings=Einstellungen
-german.ClosePreviews=Bitte laufende md-clip-Vorschauen schließen und erneut versuchen.
+german.ClosePreviews=Alle md-clip-Vorschauen schließen. Bei einer portablen Kopie das Ende der Sicherungsfrist abwarten und erneut versuchen.
 
 [Tasks]
 Name: "addtopath"; Description: "{cm:AddToPath}"; Flags: unchecked
@@ -246,9 +246,15 @@ function GetCurrentProcessId: Cardinal;
 function ProcessIdToSessionId(ProcessId: Cardinal; var SessionId: Cardinal): Boolean;
   external 'ProcessIdToSessionId@kernel32.dll stdcall';
 
-{ Die Pipe gehört zur Sitzung, auch wenn eine portable Kopie den Dienst
-  gestartet hat. Nur bei defekter CLI auf die Prozessliste zurückgreifen. }
-function ClipboardHelperInactive: Boolean;
+function ExistingInstallation: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\md-clip.exe')) or
+            FileExists(ExpandConstant('{app}\md-clip-app.exe'));
+end;
+
+{ Auch ältere CLIs sprechen die sitzungsweite Pipe an. Vor ihrem Aufruf
+  einen fremden Dienst mitsamt Vorschau und Sicherung unangetastet lassen. }
+function CheckClipboardHelper(Cli: string; var Active: Boolean): Boolean;
 var
   Locator, Services, Helpers: Variant;
   SessionId: Cardinal;
@@ -259,9 +265,12 @@ begin
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Services := Locator.ConnectServer('.', 'root\cimv2');
     Helpers := Services.ExecQuery(
-      'SELECT ProcessId FROM Win32_Process WHERE SessionId = ' + IntToStr(SessionId) +
+      'SELECT ExecutablePath FROM Win32_Process WHERE SessionId = ' + IntToStr(SessionId) +
       ' AND Name = "md-clip.exe" AND CommandLine LIKE "%--internal-clipboard-server%"');
-    Result := Helpers.Count = 0;
+    Active := Helpers.Count <> 0;
+    if not Active then Result := True
+    else if Helpers.Count = 1 then
+      Result := CompareText(Helpers.ItemIndex(0).ExecutablePath, Cli) = 0;
   except
     Log('Clipboard service query failed: ' + GetExceptionMessage);
   end;
@@ -271,11 +280,15 @@ function StopClipboardHelper: Boolean;
 var
   Cli: string;
   Code: Integer;
+  Active: Boolean;
 begin
   Cli := ExpandConstant('{app}\md-clip.exe');
   { Eine Erstinstallation ersetzt keine laufende Installation. }
   Result := True;
-  if not FileExists(Cli) and not FileExists(ExpandConstant('{app}\md-clip-app.exe')) then Exit;
+  if not ExistingInstallation then Exit;
+  Result := CheckClipboardHelper(Cli, Active);
+  if not Result or not Active then Exit;
+  Result := False;
   if FileExists(Cli) and FileExists(ExpandConstant('{app}\MdClip.Core.dll')) then begin
     if Exec(Cli, '--internal-stop-for-setup', '', SW_HIDE, ewWaitUntilTerminated, Code) then begin
       { Exit 1 meldet insbesondere eine offene Vorschau. Nie übergehen. }
@@ -285,7 +298,7 @@ begin
       end;
     end;
   end;
-  Result := ClipboardHelperInactive;
+
 end;
 
 var
@@ -342,7 +355,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): string;
 begin
   Result := '';
-  HasPriorInstallation := FileExists(ExpandConstant('{app}\md-clip.exe'));
+  HasPriorInstallation := ExistingInstallation;
   if not StopClipboardHelper then
     Result := CustomMessage('ClosePreviews');
 end;
